@@ -1,0 +1,1333 @@
+/* =========================================================
+   TRACKERGYM - FOGLIO DI STILE (Dark Mode + Rosso)
+   ========================================================= */
+
+:root {
+  /* Colori principali (puoi cambiare tonalità di rosso qui) */
+  --bg-black: #000000;
+  --bg-card: #161618;
+  --bg-card-elevated: #1f1f22;
+  --bg-input: #242428;
+  --border-subtle: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.22);
+
+  /* Accento Rosso */
+  --accent: #e52521;
+  --accent-bright: #ff3b30;
+  --accent-soft: rgba(229, 37, 33, 0.16);
+  --accent-glow: rgba(210, 28, 24, 0.48);
+
+  /* Testi */
+  --text-primary: #ffffff;
+  --text-secondary: #98989f;
+  --text-muted: #5c5c63;
+
+  /* Stato */
+  --success: #30d158;
+  --warning: #ffd60a;
+  --danger: #ff453a;
+
+  /* Raggi e spaziature */
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
+
+  /* Safe area iPhone (notch e barra home) */
+  --safe-top: env(safe-area-inset-top, 16px);
+  --safe-bottom: env(safe-area-inset-bottom, 16px);
+}
+
+/* Reset di base */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  height: 100%;
+  background-color: var(--bg-black);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: none;
+  background: none;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* =========================================================
+   CONTENITORE APP E VISTE PRINCIPALI
+   ========================================================= */
+
+#app {
+  min-height: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  position: relative;
+  background: var(--bg-black);
+}
+
+.view {
+  display: none;
+  min-height: 100vh;
+  padding: calc(var(--safe-top) + 18px) 18px calc(var(--safe-bottom) + 110px);
+  position: relative;
+  z-index: 1;
+}
+
+.view.active {
+  display: block;
+  animation: fadeIn 0.2s ease-out;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* =========================================================
+   HOME: BAGLIORE ROSSO, HEADER E SCHEDE
+   ========================================================= */
+
+.home-glow {
+  position: fixed;
+  top: -80px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 140%;
+  max-width: 680px;
+  height: 360px;
+  background: radial-gradient(ellipse at top center, var(--accent-glow) 0%, rgba(140, 12, 12, 0.22) 45%, rgba(0, 0, 0, 0) 75%);
+  pointer-events: none;
+  z-index: -1;
+}
+
+.home-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 26px;
+}
+
+.brand-logo {
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+  font-style: italic;
+}
+
+.brand-accent {
+  color: var(--text-primary);
+}
+
+.streak-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent-bright);
+  font-weight: 800;
+  font-size: 19px;
+}
+
+.icon-flame {
+  width: 22px;
+  height: 22px;
+  color: var(--accent-bright);
+}
+
+/* Pulsante principale rosso pillola ("Avvia allenamento") */
+.btn-primary-pill {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: linear-gradient(180deg, var(--accent-bright) 0%, var(--accent) 100%);
+  color: #ffffff;
+  font-size: 17px;
+  font-weight: 700;
+  padding: 16px 20px;
+  border-radius: var(--radius-pill);
+  box-shadow: 0 8px 24px rgba(229, 37, 33, 0.32);
+  transition: transform 0.12s ease, filter 0.15s ease;
+}
+
+.btn-primary-pill:active {
+  transform: scale(0.98);
+  filter: brightness(0.92);
+}
+
+.icon-sm {
+  width: 20px;
+  height: 20px;
+}
+
+.home-section {
+  margin-top: 30px;
+}
+
+.section-title {
+  font-size: 22px;
+  font-weight: 800;
+  margin-bottom: 14px;
+  letter-spacing: -0.3px;
+}
+
+.schede-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+/* Card singola scheda in Home */
+.scheda-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.scheda-card:active {
+  background: var(--bg-card-elevated);
+  transform: scale(0.99);
+}
+
+.scheda-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.scheda-card-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scheda-card-meta {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.scheda-card-chevron {
+  color: var(--text-secondary);
+  font-size: 20px;
+  flex-shrink: 0;
+}
+
+/* Pulsante tratteggiato "+ Nuova scheda" */
+.btn-dashed-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px;
+  border-radius: var(--radius-lg);
+  border: 1.5px dashed rgba(255, 255, 255, 0.22);
+  color: var(--text-secondary);
+  font-size: 16px;
+  font-weight: 600;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.btn-dashed-card:active {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.plus-circle {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #000000;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* =========================================================
+   BARRA INFERIORE FLOTTANTE (stile iPhone pill)
+   ========================================================= */
+
+.bottom-nav {
+  position: fixed;
+  bottom: calc(var(--safe-bottom) + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(290px, calc(100% - 48px));
+  height: 64px;
+  background: rgba(28, 28, 30, 0.88);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--radius-pill);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px;
+  z-index: 40;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+}
+
+.nav-btn {
+  flex: 1;
+  height: 50px;
+  border-radius: var(--radius-pill);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.nav-btn svg {
+  width: 24px;
+  height: 24px;
+}
+
+.nav-btn.active {
+  background: rgba(255, 255, 255, 0.13);
+  color: var(--text-primary);
+}
+
+.nav-btn-center {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin: 0 10px;
+  transition: transform 0.12s ease;
+}
+
+.nav-btn-center:active {
+  transform: scale(0.92);
+}
+
+.nav-btn-center svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* =========================================================
+   SEZIONE ATLETA (PROFILO, TAB, STATISTICHE, STORICO, MISURE)
+   ========================================================= */
+
+.atleta-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.page-title {
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.6px;
+}
+
+.header-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.icon-circle-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.icon-circle-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+.icon-circle-btn:active {
+  background: var(--bg-card-elevated);
+}
+
+.profile-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.profile-avatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: var(--bg-card-elevated);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.profile-avatar svg {
+  width: 38px;
+  height: 38px;
+}
+
+.profile-name {
+  font-size: 24px;
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+
+.profile-badge {
+  display: inline-block;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+}
+
+/* Tab Statistiche / Storico / Misure */
+.atleta-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 22px;
+}
+
+.atleta-tab {
+  flex: 1;
+  padding: 10px 12px;
+  border-radius: var(--radius-pill);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.atleta-tab.active {
+  background: var(--bg-card-elevated);
+  color: var(--text-primary);
+}
+
+.atleta-content {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* Stato vuoto Statistiche */
+.empty-state {
+  text-align: center;
+  padding: 46px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.empty-state h3 {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.empty-state p {
+  font-size: 14px;
+  color: var(--text-secondary);
+  max-width: 280px;
+  line-height: 1.45;
+  margin-bottom: 10px;
+}
+
+/* Card generica per Statistiche / Misure */
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+}
+
+.card-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.card-title {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+/* Griglia Fondamentali e Misurazioni */
+.measures-section-title {
+  font-size: 19px;
+  font-weight: 800;
+  margin-top: 6px;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.measures-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+.measure-box {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.measure-box-label {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.measure-box-value {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.measure-box-unit {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  margin-left: 3px;
+}
+
+/* Card risultato % Massa Grassa */
+.bf-result-card {
+  background: linear-gradient(135deg, rgba(229, 37, 33, 0.22) 0%, var(--bg-card) 70%);
+  border: 1px solid rgba(229, 37, 33, 0.45);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bf-percentage {
+  font-size: 32px;
+  font-weight: 900;
+  color: var(--accent-bright);
+}
+
+.bf-meta {
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+/* Calendario Storico */
+.calendar-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.calendar-month-title {
+  font-size: 19px;
+  font-weight: 800;
+  text-transform: capitalize;
+}
+
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+  text-align: center;
+}
+
+.calendar-dow {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  padding-bottom: 6px;
+}
+
+.calendar-day {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--bg-card);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  border: 2px solid transparent;
+  transition: transform 0.1s ease;
+}
+
+.calendar-day.empty {
+  background: transparent;
+  pointer-events: none;
+}
+
+.calendar-day.today {
+  border-color: var(--accent-bright);
+  color: var(--text-primary);
+}
+
+.calendar-day.trained {
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 800;
+}
+
+.calendar-day.selected {
+  box-shadow: 0 0 0 2px #ffffff;
+}
+
+/* Barre volume muscolare & Grafico SVG */
+.volume-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.volume-bar-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+}
+
+.volume-bar-track {
+  width: 100%;
+  height: 8px;
+  background: var(--bg-input);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+
+.volume-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent) 0%, var(--accent-bright) 100%);
+  border-radius: var(--radius-pill);
+}
+
+.chart-container {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.chart-svg {
+  width: 100%;
+  height: 190px;
+  overflow: visible;
+}
+
+.pr-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.pr-row:last-child {
+  border-bottom: none;
+}
+
+.pr-weight {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--accent-bright);
+}
+
+/* =========================================================
+   MODALI & BOTTOM SHEET (Creazione scheda, Giorno, Esercizi)
+   ========================================================= */
+
+.modal-container {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.modal-sheet {
+  width: 100%;
+  max-width: 520px;
+  max-height: 92vh;
+  background: #111113;
+  border-top: 1px solid var(--border-subtle);
+  border-radius: 26px 26px 0 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: slideUp 0.22s ease-out;
+}
+
+.modal-sheet.full-height {
+  height: 94vh;
+}
+
+@keyframes slideUp {
+  from { transform: translateY(40px); opacity: 0.4; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.sheet-handle {
+  width: 40px;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: var(--radius-pill);
+  margin: 10px auto 4px;
+  flex-shrink: 0;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.modal-title {
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.modal-body {
+  padding: 18px;
+  overflow-y: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.modal-footer {
+  padding: 14px 18px calc(var(--safe-bottom) + 14px);
+  border-top: 1px solid var(--border-subtle);
+  background: #111113;
+  display: flex;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+/* =========================================================
+   FORM, INPUT E PULSANTI RIUTILIZZABILI
+   ========================================================= */
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.form-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.form-input,
+.form-select,
+.form-textarea {
+  width: 100%;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 13px 14px;
+  font-size: 16px;
+  color: var(--text-primary);
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.form-input:focus,
+.form-select:focus,
+.form-textarea:focus {
+  border-color: var(--accent-bright);
+}
+
+.form-textarea {
+  min-height: 84px;
+  resize: vertical;
+}
+
+.input-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.input-row-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+/* Barra di ricerca (esercizi / storico) */
+.search-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--bg-card-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  padding: 11px 16px;
+}
+
+.search-bar input {
+  width: 100%;
+  background: none;
+  border: none;
+  outline: none;
+  font-size: 15px;
+  color: var(--text-primary);
+}
+
+.search-bar input::placeholder {
+  color: var(--text-muted);
+}
+
+/* Pulsanti generici */
+.btn-primary {
+  flex: 1;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
+  padding: 14px 18px;
+  border-radius: var(--radius-pill);
+  text-align: center;
+}
+
+.btn-primary:active {
+  filter: brightness(0.9);
+}
+
+.btn-secondary {
+  flex: 1;
+  background: var(--bg-card-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  padding: 14px 18px;
+  border-radius: var(--radius-pill);
+  text-align: center;
+}
+
+.btn-danger {
+  background: rgba(255, 69, 58, 0.14);
+  color: var(--danger);
+  border: 1px solid rgba(255, 69, 58, 0.35);
+  font-size: 14px;
+  font-weight: 700;
+  padding: 12px 16px;
+  border-radius: var(--radius-pill);
+}
+
+.btn-sm {
+  padding: 8px 14px;
+  font-size: 13px;
+  border-radius: var(--radius-pill);
+}
+
+.btn-link-accent {
+  color: var(--accent-bright);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* =========================================================
+   TAG MUSCOLARI COLORATI (identici allo screenshot)
+   ========================================================= */
+
+.tags-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tag-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 16px;
+  border-radius: var(--radius-pill);
+  background: #141416;
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+}
+
+.tag-pill:active {
+  transform: scale(0.96);
+}
+
+.tag-pill.selected {
+  border-color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.tag-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* Mini tag dentro le card dei giorni */
+.tag-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+}
+
+.tag-mini .tag-dot {
+  width: 7px;
+  height: 7px;
+}
+
+/* Card Giorno dentro una Scheda + pulsante Play */
+.day-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.day-card-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.day-card-title {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.day-tags-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.day-play-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 14px rgba(229, 37, 33, 0.35);
+}
+
+.day-play-btn:active {
+  transform: scale(0.92);
+}
+
+/* Badge tecnica d'intensità */
+.technique-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-bright);
+  border: 1px solid rgba(229, 37, 33, 0.3);
+}
+
+/* Lista esercizi picker */
+.exercise-picker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.exercise-picker-row:active {
+  background: var(--bg-card-elevated);
+}
+
+.filter-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+}
+
+.filter-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.filter-chip {
+  white-space: nowrap;
+  padding: 7px 13px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-card-elevated);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.filter-chip.active {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+/* =========================================================
+   ALLENAMENTO LIVE, TIMER RECUPERO, STRETCHING E RESOCONTO
+   ========================================================= */
+
+.workout-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: var(--bg-black);
+  display: flex;
+  flex-direction: column;
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.workout-topbar {
+  padding: calc(var(--safe-top) + 12px) 16px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: rgba(12, 12, 14, 0.95);
+}
+
+.workout-timer-elapsed {
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--accent-bright);
+}
+
+.workout-progress-bar {
+  width: 100%;
+  height: 3px;
+  background: var(--bg-card-elevated);
+}
+
+.workout-progress-fill {
+  height: 100%;
+  background: var(--accent-bright);
+  transition: width 0.25s ease;
+}
+
+.workout-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 16px calc(var(--safe-bottom) + 96px);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.workout-footer {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 520px;
+  padding: 12px 16px calc(var(--safe-bottom) + 12px);
+  background: rgba(12, 12, 14, 0.96);
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  gap: 10px;
+}
+
+/* Tabella Serie durante l'esercizio */
+.sets-header,
+.set-row {
+  display: grid;
+  grid-template-columns: 34px 1fr 1fr 64px 44px;
+  gap: 8px;
+  align-items: center;
+}
+
+.sets-header {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  text-align: center;
+  padding-bottom: 4px;
+}
+
+.set-row {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 8px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.set-row.completed {
+  background: rgba(48, 209, 88, 0.1);
+  border-color: rgba(48, 209, 88, 0.45);
+}
+
+.set-num {
+  text-align: center;
+  font-weight: 800;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.set-input {
+  width: 100%;
+  background: var(--bg-input);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 9px 6px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+  outline: none;
+}
+
+.set-input:focus {
+  border-color: var(--accent-bright);
+}
+
+.set-check-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto;
+}
+
+.set-row.completed .set-check-btn {
+  background: var(--success);
+  color: #000000;
+}
+
+.set-prev-banner {
+  background: var(--bg-card-elevated);
+  border-left: 3px solid var(--accent-bright);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.set-prev-banner strong {
+  color: var(--text-primary);
+}
+
+/* Schermata dedicata TIMER DI RECUPERO */
+.rest-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 105;
+  background: radial-gradient(circle at top center, rgba(229, 37, 33, 0.28) 0%, #050506 60%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(var(--safe-top) + 28px) 20px calc(var(--safe-bottom) + 28px);
+  max-width: 520px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.rest-circle {
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  border: 6px solid rgba(255, 255, 255, 0.1);
+  border-top-color: var(--accent-bright);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(20, 20, 22, 0.85);
+  box-shadow: 0 0 40px rgba(229, 37, 33, 0.25);
+}
+
+.rest-countdown {
+  font-size: 56px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -1px;
+}
+
+.rest-prev-card {
+  width: 100%;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 16px 18px;
+  text-align: left;
+}
+
+.rest-prev-title {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--accent-bright);
+  font-weight: 800;
+  margin-bottom: 8px;
+}
+
+.rest-controls {
+  width: 100%;
+  display: flex;
+  gap: 10px;
+}
+
+/* Schermata Stretching & Resoconto Finale */
+.stretch-screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 28px 20px;
+  gap: 18px;
+}
+
+.stretch-timer {
+  font-size: 54px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-bright);
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+.summary-stat-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  text-align: center;
+}
+
+.summary-value {
+  font-size: 24px;
+  font-weight: 900;
+  color: var(--accent-bright);
+}
+
+.summary-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 4px;
+}
+
+/* Toast notifica in alto */
+.toast {
+  position: fixed;
+  top: calc(var(--safe-top) + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--bg-card-elevated);
+  border: 1px solid var(--accent-bright);
+  color: var(--text-primary);
+  padding: 11px 18px;
+  border-radius: var(--radius-pill);
+  font-size: 14px;
+  font-weight: 600;
+  z-index: 150;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+}

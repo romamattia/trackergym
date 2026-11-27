@@ -1,0 +1,443 @@
+/* =========================================================
+   TRACKERGYM - DATABASE, SALVATAGGIO OFFLINE E FORMULE
+   ========================================================= */
+
+const STORAGE_KEY = 'trackergym_data_v1';
+
+/* --- 1. TECNICHE D'INTENSITÀ (facilissime da aggiornare) ---
+   Per aggiungerne una nuova in futuro, aggiungi una riga tra virgolette qui sotto */
+const TECHNIQUES = [
+  'Serie Classica',
+  'SuperSet',
+  'TriSet',
+  'Dropset',
+  'Rest-Pause',
+  'Stripping',
+  'Piramidale',
+  'Cluster'
+];
+
+/* --- 2. TAG COLORATI PER I GIORNI DI ALLENAMENTO --- */
+const WORKOUT_TAGS = [
+  { id: 'Petto',      color: '#4da3ff' },
+  { id: 'Schiena',    color: '#a855f7' },
+  { id: 'Spalle',     color: '#b45309' },
+  { id: 'Bicipiti',   color: '#06b6d4' },
+  { id: 'Tricipiti',  color: '#6366f1' },
+  { id: 'Core',       color: '#9ca3af' },
+  { id: 'Gambe',      color: '#f97316' },
+  { id: 'Glutei',     color: '#ec4899' },
+  { id: 'Push',       color: '#ef4444' },
+  { id: 'Pull',       color: '#3b5bdb' },
+  { id: 'Upper body', color: '#eab308' },
+  { id: 'Full body',  color: '#22c55e' },
+  { id: 'Cardio',     color: '#14b8a6' },
+  { id: 'Altro',      color: '#64748b' }
+];
+
+/* Gruppi muscolari per filtrare gli esercizi e calcolare il volume */
+const MUSCLE_GROUPS = [
+  'Petto',
+  'Schiena',
+  'Spalle',
+  'Bicipiti',
+  'Tricipiti',
+  'Gambe',
+  'Glutei',
+  'Core',
+  'Altro'
+];
+
+/* --- 3. LIBRERIA ESERCIZI PRECARICATA --- */
+const DEFAULT_EXERCISES = [
+  // PETTO
+  { id: 'ex_panca_piana_bil', nome: 'Panca Piana Bilanciere', gruppo: 'Petto' },
+  { id: 'ex_panca_piana_man', nome: 'Panca Piana Manubri', gruppo: 'Petto' },
+  { id: 'ex_panca_inc_bil', nome: 'Panca Inclinata Bilanciere', gruppo: 'Petto' },
+  { id: 'ex_panca_inc_man', nome: 'Panca Inclinata Manubri', gruppo: 'Petto' },
+  { id: 'ex_panca_dec_bil', nome: 'Panca Declinata Bilanciere', gruppo: 'Petto' },
+  { id: 'ex_panca_multipower', nome: 'Panca Inclinata Multipower', gruppo: 'Petto' },
+  { id: 'ex_chest_press', nome: 'Chest Press', gruppo: 'Petto' },
+  { id: 'ex_incline_chest_press', nome: 'Incline Chest Press', gruppo: 'Petto' },
+  { id: 'ex_croci_man_piana', nome: 'Croci Manubri Panca Piana', gruppo: 'Petto' },
+  { id: 'ex_croci_man_inc', nome: 'Croci Manubri Panca Inclinata', gruppo: 'Petto' },
+  { id: 'ex_croci_cavi_alti', nome: 'Croci ai Cavi Alti', gruppo: 'Petto' },
+  { id: 'ex_croci_cavi_bassi', nome: 'Croci ai Cavi Bassi', gruppo: 'Petto' },
+  { id: 'ex_pectoral_machine', nome: 'Pectoral Machine (Pec Deck)', gruppo: 'Petto' },
+  { id: 'ex_dip_petto', nome: 'Dip alle Parallele (Petto)', gruppo: 'Petto' },
+  { id: 'ex_piegamenti', nome: 'Piegamenti (Push-Up)', gruppo: 'Petto' },
+  { id: 'ex_pullover_man', nome: 'Pullover con Manubrio', gruppo: 'Petto' },
+
+  // SCHIENA
+  { id: 'ex_stacco_terra', nome: 'Stacco da Terra (Deadlift)', gruppo: 'Schiena' },
+  { id: 'ex_trazioni_prone', nome: 'Trazioni Presa Prona (Pull-Up)', gruppo: 'Schiena' },
+  { id: 'ex_trazioni_supine', nome: 'Trazioni Presa Supina (Chin-Up)', gruppo: 'Schiena' },
+  { id: 'ex_lat_machine_larga', nome: 'Lat Machine Presa Larga', gruppo: 'Schiena' },
+  { id: 'ex_lat_machine_stretta', nome: 'Lat Machine Presa Stretta / Triangolo', gruppo: 'Schiena' },
+  { id: 'ex_lat_machine_inv', nome: 'Lat Machine Presa Inversa', gruppo: 'Schiena' },
+  { id: 'ex_pulley_basso', nome: 'Pulley Basso', gruppo: 'Schiena' },
+  { id: 'ex_rematore_bil', nome: 'Rematore con Bilanciere', gruppo: 'Schiena' },
+  { id: 'ex_rematore_man', nome: 'Rematore con Manubrio Unilaterale', gruppo: 'Schiena' },
+  { id: 'ex_rematore_tbar', nome: 'Rematore T-Bar', gruppo: 'Schiena' },
+  { id: 'ex_low_row', nome: 'Low Row (Macchina)', gruppo: 'Schiena' },
+  { id: 'ex_vertical_row', nome: 'Vertical Row', gruppo: 'Schiena' },
+  { id: 'ex_pulldown_cavo', nome: 'Pull-Down Braccia Tese al Cavo', gruppo: 'Schiena' },
+  { id: 'ex_hyperextension', nome: 'Hyperextension (Lombari)', gruppo: 'Schiena' },
+  { id: 'ex_scrollate_man', nome: 'Scrollate Manubri (Trapezi)', gruppo: 'Schiena' },
+  { id: 'ex_scrollate_bil', nome: 'Scrollate Bilanciere', gruppo: 'Schiena' },
+
+  // SPALLE
+  { id: 'ex_military_press', nome: 'Military Press Bilanciere', gruppo: 'Spalle' },
+  { id: 'ex_lento_avanti_man', nome: 'Lento Avanti Manubri (Shoulder Press)', gruppo: 'Spalle' },
+  { id: 'ex_shoulder_press_mach', nome: 'Shoulder Press Macchina', gruppo: 'Spalle' },
+  { id: 'ex_arnold_press', nome: 'Arnold Press', gruppo: 'Spalle' },
+  { id: 'ex_alzate_lat_man', nome: 'Alzate Laterali Manubri', gruppo: 'Spalle' },
+  { id: 'ex_alzate_lat_cavo', nome: 'Alzate Laterali al Cavo', gruppo: 'Spalle' },
+  { id: 'ex_alzate_lat_mach', nome: 'Lateral Raise Machine', gruppo: 'Spalle' },
+  { id: 'ex_alzate_frontali', nome: 'Alzate Frontali Manubri', gruppo: 'Spalle' },
+  { id: 'ex_alzate_90', nome: 'Alzate a 90° (Deltoidi Posteriori)', gruppo: 'Spalle' },
+  { id: 'ex_reverse_pec_deck', nome: 'Reverse Pec Deck', gruppo: 'Spalle' },
+  { id: 'ex_face_pull', nome: 'Face Pull al Cavo', gruppo: 'Spalle' },
+  { id: 'ex_tirate_mento', nome: 'Tirate al Mento', gruppo: 'Spalle' },
+
+  // BICIPITI
+  { id: 'ex_curl_bil', nome: 'Curl con Bilanciere Dritto', gruppo: 'Bicipiti' },
+  { id: 'ex_curl_ez', nome: 'Curl con Bilanciere EZ', gruppo: 'Bicipiti' },
+  { id: 'ex_curl_man_alt', nome: 'Curl Manubri Alternato', gruppo: 'Bicipiti' },
+  { id: 'ex_curl_man_inc', nome: 'Curl su Panca Inclinata', gruppo: 'Bicipiti' },
+  { id: 'ex_hammer_curl', nome: 'Hammer Curl (Presa Martello)', gruppo: 'Bicipiti' },
+  { id: 'ex_scott_curl', nome: 'Curl alla Panca Scott (Preacher)', gruppo: 'Bicipiti' },
+  { id: 'ex_curl_cavo_basso', nome: 'Curl al Cavo Basso', gruppo: 'Bicipiti' },
+  { id: 'ex_spider_curl', nome: 'Spider Curl', gruppo: 'Bicipiti' },
+  { id: 'ex_curl_concentrato', nome: 'Curl Concentrato', gruppo: 'Bicipiti' },
+  { id: 'ex_bayesian_curl', nome: 'Bayesian Curl al Cavo', gruppo: 'Bicipiti' },
+
+  // TRICIPITI
+  { id: 'ex_pushdown_corda', nome: 'Push-Down al Cavo con Corda', gruppo: 'Tricipiti' },
+  { id: 'ex_pushdown_barra', nome: 'Push-Down al Cavo con Barra', gruppo: 'Tricipiti' },
+  { id: 'ex_french_press_ez', nome: 'French Press Bilanciere EZ', gruppo: 'Tricipiti' },
+  { id: 'ex_french_press_man', nome: 'French Press Manubri', gruppo: 'Tricipiti' },
+  { id: 'ex_estensioni_sopra_cavo', nome: 'Estensioni Sopra la Testa al Cavo', gruppo: 'Tricipiti' },
+  { id: 'ex_estensioni_sopra_man', nome: 'Estensioni Dietro la Nuca Manubrio', gruppo: 'Tricipiti' },
+  { id: 'ex_panca_stretta', nome: 'Panca Piana Presa Stretta', gruppo: 'Tricipiti' },
+  { id: 'ex_dip_tricipiti', nome: 'Dip alle Parallele (Tricipiti)', gruppo: 'Tricipiti' },
+  { id: 'ex_kickback_cavo', nome: 'Kickback Tricipiti al Cavo', gruppo: 'Tricipiti' },
+
+  // GAMBE
+  { id: 'ex_squat_bil', nome: 'Squat Bilanciere (Back Squat)', gruppo: 'Gambe' },
+  { id: 'ex_front_squat', nome: 'Front Squat', gruppo: 'Gambe' },
+  { id: 'ex_hack_squat', nome: 'Hack Squat', gruppo: 'Gambe' },
+  { id: 'ex_leg_press_45', nome: 'Leg Press 45°', gruppo: 'Gambe' },
+  { id: 'ex_leg_press_oriz', nome: 'Leg Press Orizzontale', gruppo: 'Gambe' },
+  { id: 'ex_bulgarian_squat', nome: 'Bulgarian Split Squat', gruppo: 'Gambe' },
+  { id: 'ex_affondi_man', nome: 'Affondi con Manubri', gruppo: 'Gambe' },
+  { id: 'ex_leg_extension', nome: 'Leg Extension', gruppo: 'Gambe' },
+  { id: 'ex_leg_curl_sdraiato', nome: 'Leg Curl Sdraiato', gruppo: 'Gambe' },
+  { id: 'ex_leg_curl_seduto', nome: 'Leg Curl Seduto', gruppo: 'Gambe' },
+  { id: 'ex_stacco_rumeno', nome: 'Stacco Rumeno (RDL)', gruppo: 'Gambe' },
+  { id: 'ex_stacco_gt', nome: 'Stacco Gambe Tese', gruppo: 'Gambe' },
+  { id: 'ex_adductor_mach', nome: 'Adductor Machine', gruppo: 'Gambe' },
+  { id: 'ex_calf_standing', nome: 'Calf Raise in Piedi (Polpacci)', gruppo: 'Gambe' },
+  { id: 'ex_calf_seated', nome: 'Calf Raise Seduto (Polpacci)', gruppo: 'Gambe' },
+
+  // GLUTEI
+  { id: 'ex_hip_thrust_bil', nome: 'Hip Thrust Bilanciere', gruppo: 'Glutei' },
+  { id: 'ex_hip_thrust_mach', nome: 'Hip Thrust Macchina', gruppo: 'Glutei' },
+  { id: 'ex_glute_bridge', nome: 'Glute Bridge', gruppo: 'Glutei' },
+  { id: 'ex_abductor_mach', nome: 'Abductor Machine', gruppo: 'Glutei' },
+  { id: 'ex_slanci_cavo', nome: 'Slanci Glutei al Cavo (Kickback)', gruppo: 'Glutei' },
+  { id: 'ex_step_up', nome: 'Step-Up con Manubri', gruppo: 'Glutei' },
+
+  // CORE
+  { id: 'ex_crunch_cavo', nome: 'Crunch al Cavo Alto', gruppo: 'Core' },
+  { id: 'ex_crunch_terra', nome: 'Crunch a Terra', gruppo: 'Core' },
+  { id: 'ex_leg_raise_sbarra', nome: 'Leg Raise alla Sbarra', gruppo: 'Core' },
+  { id: 'ex_leg_raise_parallele', nome: 'Leg Raise alle Parallele', gruppo: 'Core' },
+  { id: 'ex_plank', nome: 'Plank', gruppo: 'Core' },
+  { id: 'ex_ab_wheel', nome: 'Ab Wheel Rollout', gruppo: 'Core' },
+  { id: 'ex_russian_twist', nome: 'Russian Twist', gruppo: 'Core' },
+  { id: 'ex_woodchopper', nome: 'Woodchopper al Cavo (Obliqui)', gruppo: 'Core' }
+];
+
+/* --- 4. STATO PREDEFINITO DELL'APP --- */
+function createDefaultState() {
+  return {
+    profile: {
+      name: 'Atleta',
+      age: 25,
+      sex: 'M', // 'M' o 'F' (serve per la formula massa grassa)
+      fundamentals: {
+        squat: '',
+        panca: '',
+        stacco: '',
+        military: ''
+      }
+    },
+    schede: [],
+    workouts: [],       // Storico allenamenti completati
+    measurements: [],   // Storico peso, circonferenze e pliche
+    customExercises: [] // Esercizi aggiunti manualmente dall'utente
+  };
+}
+
+/* --- 5. OGGETTO GLOBALE DB (gestisce lettura, salvataggio e calcoli) --- */
+const DB = {
+  TAGS: WORKOUT_TAGS,
+  TECHNIQUES: TECHNIQUES,
+  MUSCLE_GROUPS: MUSCLE_GROUPS,
+  state: createDefaultState(),
+
+  /* Carica i dati dalla memoria del telefono */
+  load() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const def = createDefaultState();
+        this.state = {
+          ...def,
+          ...parsed,
+          profile: {
+            ...def.profile,
+            ...(parsed.profile || {}),
+            fundamentals: {
+              ...def.profile.fundamentals,
+              ...((parsed.profile && parsed.profile.fundamentals) || {})
+            }
+          }
+        };
+      }
+    } catch (err) {
+      console.error('Errore caricamento dati:', err);
+      this.state = createDefaultState();
+    }
+  },
+
+  /* Salva subito nella memoria locale (funziona anche offline) */
+  /* Salva subito nella memoria locale e sincronizza nel cloud */
+  save(skipCloud = false) {
+    try {
+      if (!skipCloud) {
+        this.state.updatedAt = Date.now();
+      }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+      if (!skipCloud && typeof CloudSync !== 'undefined') {
+        CloudSync.schedulePush();
+      }
+    } catch (err) {
+      console.error('Errore salvataggio dati:', err);
+      showToast('Errore nel salvataggio locale');
+    }
+  },
+
+  /* Genera un ID univoco */
+  uid(prefix = 'id') {
+    return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  },
+
+  /* Restituisce tutti gli esercizi (precaricati + personalizzati) ordinati */
+  getAllExercises() {
+    return [...DEFAULT_EXERCISES, ...this.state.customExercises].sort((a, b) =>
+      a.nome.localeCompare(b.nome, 'it')
+    );
+  },
+
+  /* Aggiunge un esercizio personalizzato permanente alla libreria */
+  addCustomExercise(nome, gruppo) {
+    const cleanName = nome.trim();
+    if (!cleanName) return null;
+    const nuovo = {
+      id: this.uid('custom_ex'),
+      nome: cleanName,
+      gruppo: gruppo || 'Altro',
+      custom: true
+    };
+    this.state.customExercises.push(nuovo);
+    this.save();
+    return nuovo;
+  },
+
+  /* Trova il colore associato a un tag */
+  getTagColor(tagName) {
+    const found = this.TAGS.find(t => t.id === tagName);
+    return found ? found.color : '#64748b';
+  },
+
+  /* Trova l'ultima performance registrata per un esercizio
+     (usato durante l'allenamento e nella schermata Timer di Recupero) */
+  getLastExercisePerformance(exerciseId, exerciseName) {
+    const sorted = [...this.state.workouts].sort(
+      (a, b) => new Date(b.date) - new Date(a.date)
+    );
+
+    for (const w of sorted) {
+      if (!w.esercizi) continue;
+      const match = w.esercizi.find(
+        e =>
+          (exerciseId && e.exerciseId === exerciseId) ||
+          (exerciseName && e.nome.toLowerCase() === exerciseName.toLowerCase())
+      );
+      if (match && match.sets && match.sets.some(s => s.completed)) {
+        return {
+          date: w.date,
+          dateKey: w.dateKey,
+          note: match.note || '',
+          sets: match.sets.filter(s => s.completed)
+        };
+      }
+    }
+    return null;
+  },
+
+  /* Stima il massimale 1RM da peso e ripetizioni (Formula di Epley) */
+  estimate1RM(peso, reps) {
+    const p = parseFloat(peso);
+    const r = parseInt(reps, 10);
+    if (!p || p <= 0 || !r || r <= 0) return 0;
+    if (r === 1) return Math.round(p * 10) / 10;
+    return Math.round(p * (1 + r / 30) * 10) / 10;
+  },
+
+  /* Calcola % Massa Grassa dalle pliche antropometriche (Jackson-Pollock + Siri)
+     Pliche supportate (in mm): tricipite, soprailiaca, coscia, pettorale, addominale, sottoscapolare */
+  calculateBodyFat(m, sex = 'M', age = 25) {
+    const num = val => {
+      const n = parseFloat(val);
+      return isNaN(n) || n <= 0 ? null : n;
+    };
+
+    const tri = num(m.plica_tricipite);
+    const sop = num(m.plica_soprailiaca);
+    const cos = num(m.plica_coscia);
+    const pet = num(m.plica_pettorale);
+    const add = num(m.plica_addominale);
+    const sot = num(m.plica_sottoscapolare);
+    const eta = parseInt(age, 10) || 25;
+
+    // Somma di tutte le pliche inserite (dato molto utile per monitorare la ricomposizione)
+    const allSites = [tri, sop, cos, pet, add, sot].filter(v => v !== null);
+    const sommaPliche = allSites.length > 0
+      ? Math.round(allSites.reduce((a, b) => a + b, 0) * 10) / 10
+      : null;
+
+    let bodyFat = null;
+    let formula = '';
+
+    // 1) Jackson-Pollock 3 pliche (standard oro pratico)
+    if (sex === 'F' && tri && sop && cos) {
+      const s3 = tri + sop + cos;
+      const density = 1.0994921 - 0.0009929 * s3 + 0.0000023 * s3 * s3 - 0.0001392 * eta;
+      bodyFat = (495 / density) - 450;
+      formula = 'Jackson-Pollock 3 pliche (D)';
+    } else if (sex !== 'F' && pet && add && cos) {
+      const s3 = pet + add + cos;
+      const density = 1.10938 - 0.0008267 * s3 + 0.0000016 * s3 * s3 - 0.0002574 * eta;
+      bodyFat = (495 / density) - 450;
+      formula = 'Jackson-Pollock 3 pliche (U)';
+    }
+    // 2) Fallback: Jackson-Pollock 4 pliche (addominale, soprailiaca, tricipite, coscia)
+    else if (add && sop && tri && cos) {
+      const s4 = add + sop + tri + cos;
+      if (sex === 'F') {
+        bodyFat = 0.29669 * s4 - 0.00043 * s4 * s4 + 0.02963 * eta + 1.4072;
+      } else {
+        bodyFat = 0.29288 * s4 - 0.0005 * s4 * s4 + 0.15845 * eta - 5.76377;
+      }
+      formula = 'Jackson-Pollock 4 pliche';
+    }
+
+    if (bodyFat !== null) {
+      bodyFat = Math.max(3, Math.min(60, Math.round(bodyFat * 10) / 10));
+    }
+
+    return { bodyFat, formula, sommaPliche, countPliche: allSites.length };
+  },
+
+  /* Calcola quanti allenamenti hai fatto negli ultimi 7 giorni (per la fiammella in Home) */
+  getWeeklyCount() {
+    const now = new Date();
+    const weekAgo = new Date(now);
+    weekAgo.setDate(now.getDate() - 7);
+    return this.state.workouts.filter(w => new Date(w.date) >= weekAgo).length;
+  },
+
+  /* Esporta tutti i dati come file JSON di backup */
+  exportBackup() {
+    const payload = JSON.stringify(this.state, null, 2);
+    const blob = new Blob([payload], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const today = getTodayYMD();
+    a.href = url;
+    a.download = `TrackerGym_Backup_${today}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('Backup scaricato!');
+  },
+
+  /* Ripristina i dati da un file JSON di backup */
+  importBackup(jsonText) {
+    try {
+      const parsed = JSON.parse(jsonText);
+      if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.schede)) {
+        throw new Error('Formato non valido');
+      }
+      const def = createDefaultState();
+      this.state = { ...def, ...parsed };
+      this.save();
+      showToast('Backup ripristinato con successo!');
+      return true;
+    } catch (err) {
+      showToast('File di backup non valido');
+      return false;
+    }
+  }
+};
+
+/* =========================================================
+   FUNZIONI DI UTILITÀ GLOBALI (date, timer, sicurezza testo)
+   ========================================================= */
+
+function getTodayYMD() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function formatDateIT(dateStr) {
+  if (!dateStr) return '—';
+  const d = new Date(dateStr.includes('T') ? dateStr : `${dateStr}T12:00:00`);
+  if (isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString('it-IT', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function formatSeconds(totalSec) {
+  const s = Math.max(0, Math.floor(totalSec));
+  const mins = Math.floor(s / 60);
+  const secs = s % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function escapeHTML(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+let _toastTimer = null;
+function showToast(message) {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = message;
+  el.classList.remove('hidden');
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+}

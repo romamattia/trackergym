@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>TrackerGym</title>
+
+  <!-- Configurazione Web App per iPhone (schermo intero e barra scura) -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="TrackerGym">
+  <meta name="theme-color" content="#000000">
+  <link rel="manifest" href="manifest.json">
+
+  <!-- Foglio di stile (lo creeremo al prossimo passo) -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <div id="app">
+
+    <!-- ==================== SCHERMATA HOME ==================== -->
+    <main id="view-home" class="view active">
+      <div class="home-glow"></div>
+
+      <header class="home-header">
+        <div class="brand-logo">
+          <span class="brand-accent">TRACKER</span>GYM
+        </div>
+        <div style="display:flex; align-items:center; gap:12px;">
+          <div class="streak-badge" title="Allenamenti questa settimana">
+            <svg class="icon-flame" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M13.5 0.67s.74 2.65.74 4.8c0 2.06-1.35 3.73-3.41 3.73-2.07 0-3.63-1.67-3.63-3.73l.03-.36C5.21 7.51 4 10.62 4 14c0 4.42 3.58 8 8 8s8-3.58 8-8C20 8.61 17.41 3.8 13.5.67zM11.71 19c-1.78 0-3.22-1.4-3.22-3.14 0-1.62 1.05-2.76 2.81-3.12 1.77-.36 3.6-1.21 4.62-2.58.39 1.29.59 2.65.59 4.04 0 2.65-2.15 4.8-4.8 4.8z"/>
+            </svg>
+            <span id="streak-count">0</span>
+          </div>
+          <button id="btn-home-cloud" class="icon-circle-btn" aria-label="Account e Cloud" title="Account e Cloud">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <button id="btn-start-workout" class="btn-primary-pill">
+        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6.5 6.5L17.5 17.5M14.5 4.5l5 5M4.5 14.5l5 5M17.5 2.5l4 4M2.5 17.5l4 4"/>
+        </svg>
+        <span>Avvia allenamento</span>
+      </button>
+
+      <section class="home-section">
+        <h2 class="section-title">Schede</h2>
+
+        <!-- Qui verranno caricate dinamicamente le tue schede -->
+        <div id="schede-list" class="schede-list"></div>
+
+        <button id="btn-new-scheda" class="btn-dashed-card">
+          <span class="plus-circle">+</span>
+          <span>Nuova scheda</span>
+        </button>
+      </section>
+    </main>
+
+    <!-- ==================== SCHERMATA ATLETA ==================== -->
+    <main id="view-atleta" class="view">
+      <header class="atleta-header">
+        <h1 class="page-title">Atleta</h1>
+        <div class="header-actions">
+            <button id="btn-atleta-cloud" class="icon-circle-btn" aria-label="Account e Cloud" title="Account e Cloud">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>
+            </svg>
+          </button>
+          <button id="btn-edit-profile" class="icon-circle-btn" aria-label="Modifica profilo">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 20h9"/>
+              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+            </svg>
+          </button>
+          <button id="btn-open-settings" class="icon-circle-btn" aria-label="Impostazioni e Backup">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="profile-card">
+        <div class="profile-avatar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+            <circle cx="12" cy="8" r="4"/>
+            <path d="M5.5 20a6.5 6.5 0 0 1 13 0"/>
+          </svg>
+        </div>
+        <div class="profile-info">
+          <div id="profile-name" class="profile-name">Atleta</div>
+          <div id="profile-subtitle" class="profile-badge">TrackerGym Personal</div>
+        </div>
+      </div>
+
+      <!-- Tab: Statistiche / Storico / Misure -->
+      <div class="atleta-tabs" role="tablist">
+        <button class="atleta-tab active" data-tab="statistiche">Statistiche</button>
+        <button class="atleta-tab" data-tab="storico">Storico</button>
+        <button class="atleta-tab" data-tab="misure">Misure</button>
+      </div>
+
+      <!-- Contenuto dinamico del tab selezionato -->
+      <div id="atleta-content" class="atleta-content"></div>
+    </main>
+
+    <!-- ==================== BARRA INFERIORE FLOTTANTE ==================== -->
+    <nav id="bottom-nav" class="bottom-nav">
+      <button class="nav-btn active" data-view="home" aria-label="Home">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/>
+        </svg>
+      </button>
+
+      <button id="btn-quick-add" class="nav-btn-center" aria-label="Nuova scheda o azione rapida">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+          <line x1="12" y1="5" x2="12" y2="19"/>
+          <line x1="5" y1="12" x2="19" y2="12"/>
+        </svg>
+      </button>
+
+      <button class="nav-btn" data-view="atleta" aria-label="Atleta">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="8" r="4"/>
+          <path d="M5 20a7 7 0 0 1 14 0"/>
+        </svg>
+      </button>
+    </nav>
+
+    <!-- ==================== CONTENITORI OVERLAY & MODALI ==================== -->
+    <!-- Per creazione schede, impostazioni giorno con tag, selezione esercizi, backup -->
+    <div id="modal-container" class="modal-container hidden"></div>
+
+    <!-- Per la sessione di allenamento live, timer recupero, stretching e resoconto -->
+    <div id="workout-overlay" class="workout-overlay hidden"></div>
+
+    <!-- Notifiche rapide in alto -->
+    <div id="toast" class="toast hidden"></div>
+
+  </div>
+
+  <!-- Script dell'app (li aggiungeremo uno alla volta nei prossimi messaggi) -->
+  <!-- Firebase SDK (Auth + Firestore) -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+
+  <!-- Script dell'app -->
+  <script src="cloud.js"></script>
+  <script src="data.js"></script>
+  <script src="scheda.js"></script>
+  <script src="allenamento.js"></script>
+  <script src="atleta.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
