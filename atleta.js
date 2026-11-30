@@ -538,6 +538,7 @@ const AtletaManager = {
                   <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                     <div style="font-size:16px; font-weight:800;">${escapeHTML(w.dayNome)}</div>
                     ${DB.renderCategoryBadge(w.categoria)}
+                    ${(w.source === 'garmin' || w.avgHr > 0 || w.maxHr > 0 || w.calories > 0) ? `<span class="garmin-badge">Garmin</span>` : ''}
                   </div>
                   <div style="font-size:12px; color:var(--text-secondary); margin-top:3px;">
                     ${escapeHTML(w.schedaNome)} • ${formatDateIT(w.date)}
@@ -1118,6 +1119,8 @@ const AtletaManager = {
     const w = DB.state.workouts.find(item => item.id === workoutId);
     if (!w) return;
 
+    const hasGarminMetrics = (w.avgHr > 0 || w.maxHr > 0 || w.calories > 0);
+
     const exHTML = (w.esercizi || []).map(ex => {
       const done = (ex.sets || []).filter(s => s.completed);
       if (done.length === 0) return '';
@@ -1146,6 +1149,7 @@ const AtletaManager = {
           <div class="modal-title">${escapeHTML(w.dayNome)}</div>
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:12px; color:var(--text-secondary); margin-top:3px;">
             ${DB.renderCategoryBadge(w.categoria)}
+            ${hasGarminMetrics ? `<span class="garmin-badge">Garmin</span>` : ''}
             <span>${escapeHTML(w.schedaNome)} • ${formatDateIT(w.date)}</span>
           </div>
         </div>
@@ -1170,6 +1174,29 @@ const AtletaManager = {
             <div class="summary-label">Stretching</div>
           </div>
         </div>
+
+        ${hasGarminMetrics ? `
+          <div class="garmin-stats-grid">
+            ${w.avgHr > 0 ? `
+              <div class="summary-stat-card">
+                <div class="summary-value garmin-stat-value">${escapeHTML(w.avgHr)} <span style="font-size:13px; font-weight:600; color:var(--text-secondary);">bpm</span></div>
+                <div class="summary-label">FC media</div>
+              </div>
+            ` : ''}
+            ${w.maxHr > 0 ? `
+              <div class="summary-stat-card">
+                <div class="summary-value garmin-stat-value">${escapeHTML(w.maxHr)} <span style="font-size:13px; font-weight:600; color:var(--text-secondary);">bpm</span></div>
+                <div class="summary-label">FC max</div>
+              </div>
+            ` : ''}
+            ${w.calories > 0 ? `
+              <div class="summary-stat-card">
+                <div class="summary-value garmin-stat-value">${escapeHTML(w.calories)} <span style="font-size:13px; font-weight:600; color:var(--text-secondary);">kcal</span></div>
+                <div class="summary-label">Calorie</div>
+              </div>
+            ` : ''}
+          </div>
+        ` : ''}
 
         ${w.feedback ? `
           <div class="card" style="padding:14px;">
@@ -1604,6 +1631,7 @@ const AtletaManager = {
 
   openSettingsModal() {
     const isCloudActive = typeof CloudSync !== 'undefined' && CloudSync.user;
+    const garminCfg = (DB.state.profile && DB.state.profile.garmin) || { rtdbUrl: '', pairKey: '' };
 
     openModal(`
       <div class="modal-header">
@@ -1611,6 +1639,37 @@ const AtletaManager = {
         <button class="icon-circle-btn" id="m-close">✕</button>
       </div>
       <div class="modal-body">
+        <div class="card">
+          <div class="card-header-row" style="margin-bottom:8px;">
+            <div class="card-title">Garmin Forerunner 255</div>
+            <span class="garmin-badge">Bridge RTDB</span>
+          </div>
+          <p style="font-size:13px; color:var(--text-secondary); line-height:1.45; margin-bottom:14px;">
+            Collega il tuo Firebase Realtime Database privato per inviare le giornate all'orologio e importare automaticamente gli allenamenti svolti.
+          </p>
+          <div style="display:flex; flex-direction:column; gap:12px;">
+            <div class="form-group">
+              <label class="form-label" for="garmin-rtdb-url">URL Realtime Database</label>
+              <input id="garmin-rtdb-url" class="form-input" type="url"
+                placeholder="https://...-rtdb.europe-west1.firebasedatabase.app"
+                value="${escapeHTML(garminCfg.rtdbUrl || '')}" autocomplete="off">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="garmin-pair-key">Chiave di abbinamento (pairKey)</label>
+              <div class="input-action-row">
+                <input id="garmin-pair-key" class="form-input" type="password"
+                  placeholder="La tua chiave privata"
+                  value="${escapeHTML(garminCfg.pairKey || '')}" autocomplete="off">
+                <button type="button" id="btn-toggle-pairkey" class="btn-secondary btn-sm" style="flex:0 0 auto;">Mostra</button>
+              </div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:10px; margin-top:2px;">
+              <button type="button" id="btn-garmin-test" class="btn-secondary">Testa connessione</button>
+              <button type="button" id="btn-garmin-sync" class="btn-primary">Controlla allenamenti dal Garmin</button>
+            </div>
+          </div>
+        </div>
+
         <div class="card">
           <div class="card-title" style="margin-bottom:6px;">Backup manuale (.json)</div>
           <p style="font-size:13px; color:var(--text-secondary); line-height:1.45; margin-bottom:14px;">
@@ -1634,9 +1693,62 @@ const AtletaManager = {
           </button>
         </div>
       </div>
-    `);
+    `, { fullHeight: true });
 
-    document.getElementById('m-close').onclick = closeModal;
+    const urlInput = document.getElementById('garmin-rtdb-url');
+    const keyInput = document.getElementById('garmin-pair-key');
+
+    const saveGarminConfig = (normalizeInput = false) => {
+      if (!urlInput || !keyInput) return;
+      const cleanUrl = GarminBridge.normalizeUrl(urlInput.value);
+      if (normalizeInput && urlInput.value !== cleanUrl) {
+        urlInput.value = cleanUrl;
+      }
+      const cleanKey = keyInput.value.trim();
+      const prev = (DB.state.profile && DB.state.profile.garmin) || {};
+      if (prev.rtdbUrl === cleanUrl && prev.pairKey === cleanKey) return;
+      DB.state.profile.garmin = {
+        rtdbUrl: cleanUrl,
+        pairKey: cleanKey
+      };
+      DB.save();
+    };
+
+    urlInput.addEventListener('change', () => saveGarminConfig(true));
+    urlInput.addEventListener('blur', () => saveGarminConfig(true));
+    keyInput.addEventListener('change', () => saveGarminConfig(false));
+    keyInput.addEventListener('blur', () => saveGarminConfig(false));
+
+    document.getElementById('btn-toggle-pairkey').onclick = (e) => {
+      const showing = keyInput.type === 'text';
+      keyInput.type = showing ? 'password' : 'text';
+      e.currentTarget.textContent = showing ? 'Mostra' : 'Nascondi';
+    };
+
+    document.getElementById('btn-garmin-test').onclick = async (e) => {
+      const btn = e.currentTarget;
+      saveGarminConfig(true);
+      btn.disabled = true;
+      btn.textContent = 'Verifica in corso...';
+      await GarminBridge.testConnection();
+      btn.disabled = false;
+      btn.textContent = 'Testa connessione';
+    };
+
+    document.getElementById('btn-garmin-sync').onclick = async (e) => {
+      const btn = e.currentTarget;
+      saveGarminConfig(true);
+      btn.disabled = true;
+      btn.textContent = 'Controllo in corso...';
+      await checkGarminCompletedWorkouts(false);
+      btn.disabled = false;
+      btn.textContent = 'Controlla allenamenti dal Garmin';
+    };
+
+    document.getElementById('m-close').onclick = () => {
+      saveGarminConfig(true);
+      closeModal();
+    };
     document.getElementById('btn-export-backup').onclick = () => DB.exportBackup();
 
     const fileInput = document.getElementById('input-import-file');

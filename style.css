@@ -1104,6 +1104,38 @@ button {
   gap: 6px;
 }
 
+.day-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.day-garmin-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--bg-card-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 0.12s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.day-garmin-btn:active {
+  transform: scale(0.92);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #38bdf8;
+}
+
+.day-garmin-btn.sending {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
 .day-play-btn {
   width: 44px;
   height: 44px;
@@ -1430,6 +1462,45 @@ button {
   font-size: 12px;
   color: var(--text-secondary);
   margin-top: 4px;
+}
+
+/* Garmin Bridge: badge, griglia metriche e campo pairKey */
+.garmin-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(56, 189, 248, 0.14);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  white-space: nowrap;
+  flex-shrink: 0;
+  line-height: 1.2;
+}
+
+.garmin-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 10px;
+}
+
+.garmin-stat-value {
+  font-size: 20px;
+  color: #38bdf8;
+}
+
+.input-action-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.input-action-row .form-input {
+  flex: 1;
+  min-width: 0;
 }
 
 /* Toast notifica in alto */

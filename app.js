@@ -20,6 +20,13 @@ const App = {
       CloudSync.init();
     }
 
+    if (typeof checkGarminCompletedWorkouts === 'function' &&
+        typeof GarminBridge !== 'undefined' &&
+        GarminBridge.isConfigured() &&
+        navigator.onLine) {
+      checkGarminCompletedWorkouts(true);
+    }
+
     this.registerServiceWorker();
   },
 

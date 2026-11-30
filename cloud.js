@@ -191,24 +191,18 @@ const CloudSync = {
 
         if (cloudData && (!hasLocalData || cloudUpdated >= localUpdated)) {
           // Il cloud è più recente (o il telefono è vuoto): scarica i dati
-          const def = createDefaultState();
-          DB.state = {
-            ...def,
-            ...cloudData,
-            profile: {
-              ...def.profile,
-              ...(cloudData.profile || {}),
-              fundamentals: {
-                ...def.profile.fundamentals,
-                ...((cloudData.profile && cloudData.profile.fundamentals) || {})
-              }
-            }
-          };
+          DB.state = DB.normalizeState(cloudData);
           DB.save(true); // Salva in locale senza rilanciare un nuovo push
           this.pendingPush = false;
           this.lastSyncAt = Date.now();
           if (typeof SchedeManager !== 'undefined') SchedeManager.renderHome();
           if (typeof AtletaManager !== 'undefined') AtletaManager.render();
+          if (typeof checkGarminCompletedWorkouts === 'function' &&
+              typeof GarminBridge !== 'undefined' &&
+              GarminBridge.isConfigured() &&
+              navigator.onLine) {
+            checkGarminCompletedWorkouts(true);
+          }
           if (!silent) showToast('Dati aggiornati dal cloud!');
         } else {
           // Il telefono ha modifiche offline più recenti: caricale nel cloud

@@ -193,6 +193,10 @@ function createDefaultState() {
         panca: '',
         stacco: '',
         military: ''
+      },
+      garmin: {
+        rtdbUrl: '',
+        pairKey: ''
       }
     },
     schede: [],
@@ -211,25 +215,44 @@ const DB = {
   MUSCLE_GROUPS: MUSCLE_GROUPS,
   state: createDefaultState(),
 
+  /* Normalizza uno stato caricato da localStorage, backup o cloud */
+  normalizeState(parsed) {
+    const def = createDefaultState();
+    const src = (parsed && typeof parsed === 'object') ? parsed : {};
+    const srcProfile = (src.profile && typeof src.profile === 'object') ? src.profile : {};
+    const srcGarmin = (srcProfile.garmin && typeof srcProfile.garmin === 'object') ? srcProfile.garmin : {};
+
+    return {
+      ...def,
+      ...src,
+      profile: {
+        ...def.profile,
+        ...srcProfile,
+        fundamentals: {
+          ...def.profile.fundamentals,
+          ...(srcProfile.fundamentals || {})
+        },
+        garmin: {
+          ...def.profile.garmin,
+          ...srcGarmin,
+          rtdbUrl: typeof srcGarmin.rtdbUrl === 'string'
+            ? GarminBridge.normalizeUrl(srcGarmin.rtdbUrl)
+            : '',
+          pairKey: typeof srcGarmin.pairKey === 'string'
+            ? srcGarmin.pairKey.trim()
+            : ''
+        }
+      }
+    };
+  },
+
   /* Carica i dati dalla memoria del telefono */
   load() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        const def = createDefaultState();
-        this.state = {
-          ...def,
-          ...parsed,
-          profile: {
-            ...def.profile,
-            ...(parsed.profile || {}),
-            fundamentals: {
-              ...def.profile.fundamentals,
-              ...((parsed.profile && parsed.profile.fundamentals) || {})
-            }
-          }
-        };
+        this.state = this.normalizeState(parsed);
       }
     } catch (err) {
       console.error('Errore caricamento dati:', err);
@@ -443,8 +466,7 @@ const DB = {
       if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.schede)) {
         throw new Error('Formato non valido');
       }
-      const def = createDefaultState();
-      this.state = { ...def, ...parsed };
+      this.state = this.normalizeState(parsed);
       this.save();
       showToast('Backup ripristinato con successo!');
       return true;
@@ -499,4 +521,233 @@ function showToast(message) {
   el.classList.remove('hidden');
   clearTimeout(_toastTimer);
   _toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+}
+
+/* =========================================================
+   GARMIN BRIDGE (FIREBASE REALTIME DATABASE REST API)
+   ========================================================= */
+
+const GarminBridge = {
+  _checking: false,
+
+  normalizeUrl(url) {
+    if (!url || typeof url !== 'string') return '';
+    let clean = url.trim().replace(/\/+$/, '');
+    if (clean && !/^https?:\/\//i.test(clean)) {
+      clean = `https://${clean}`;
+    }
+    return clean;
+  },
+
+  getConfig() {
+    const raw = (DB.state && DB.state.profile && DB.state.profile.garmin) || {};
+    const rtdbUrl = this.normalizeUrl(raw.rtdbUrl || '');
+    const pairKey = typeof raw.pairKey === 'string' ? raw.pairKey.trim() : '';
+    return {
+      rtdbUrl,
+      pairKey,
+      configured: Boolean(rtdbUrl && pairKey)
+    };
+  },
+
+  isConfigured() {
+    return this.getConfig().configured;
+  },
+
+  buildEndpoint(path) {
+    const { rtdbUrl, pairKey, configured } = this.getConfig();
+    if (!configured) return null;
+    const cleanPath = String(path || '').replace(/^\/+/, '');
+    return `${rtdbUrl}/garmin_bridge/${encodeURIComponent(pairKey)}/${cleanPath}.json`;
+  },
+
+  async testConnection() {
+    const cfg = this.getConfig();
+    if (!cfg.configured) {
+      showToast('Inserisci URL Realtime Database e pairKey');
+      return false;
+    }
+    if (!navigator.onLine) {
+      showToast('Sei offline: impossibile testare la connessione');
+      return false;
+    }
+    try {
+      const res = await fetch(this.buildEndpoint('pending'), {
+        method: 'GET',
+        cache: 'no-store'
+      });
+      if (!res.ok) {
+        showToast(`Errore connessione Bridge (HTTP ${res.status})`);
+        return false;
+      }
+      const data = await res.json();
+      showToast(data ? 'Connessione Garmin Bridge OK! (Giornata in coda)' : 'Connessione Garmin Bridge OK!');
+      return true;
+    } catch (err) {
+      console.error('Errore test Garmin Bridge:', err);
+      showToast('Errore di rete verso Firebase RTDB');
+      return false;
+    }
+  },
+
+  _convertSessionToWorkout(session, sid) {
+    const tsRaw = Number(session.ts);
+    const tsMs = Number.isFinite(tsRaw) && tsRaw > 0
+      ? (tsRaw > 1e12 ? tsRaw : tsRaw * 1000)
+      : Date.now();
+    const d = new Date(tsMs);
+    const validDate = isNaN(d.getTime()) ? new Date() : d;
+    const dateKey = `${validDate.getFullYear()}-${String(validDate.getMonth() + 1).padStart(2, '0')}-${String(validDate.getDate()).padStart(2, '0')}`;
+
+    const scheda = (DB.state.schede || []).find(sc => sc.id === session.schId);
+    const day = scheda && (scheda.giorni || []).find(dy => dy.id === session.dayId);
+    const tags = day && Array.isArray(day.tags) ? [...day.tags] : [];
+
+    let totalVolume = 0;
+    let totalSets = 0;
+
+    const esercizi = (Array.isArray(session.ex) ? session.ex : []).map(ex => {
+      const sets = (Array.isArray(ex.sets) ? ex.sets : []).map(st => {
+        const peso = parseFloat(st.w) || 0;
+        const reps = parseInt(st.r, 10) || 0;
+        totalVolume += peso * reps;
+        totalSets += 1;
+        return {
+          peso,
+          reps,
+          rpe: null,
+          completed: true
+        };
+      });
+
+      return {
+        exerciseId: ex.id || '',
+        nome: ex.n || 'Esercizio',
+        gruppo: ex.g || 'Altro',
+        tecnica: ex.t || 'Serie Classica',
+        recupero: Math.max(0, parseInt(ex.rec, 10) || 90),
+        note: '',
+        sets
+      };
+    });
+
+    const toPosIntOrNull = (v) => {
+      const n = Number(v);
+      return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+    };
+
+    return {
+      id: DB.uid('wrk'),
+      schedaId: session.schId || '',
+      schedaNome: session.sch || (scheda ? scheda.nome : 'Garmin Forerunner 255'),
+      categoria: DB.normalizeCategory(session.cat),
+      dayId: session.dayId || '',
+      dayNome: session.day || (day ? day.nome : 'Allenamento Garmin'),
+      tags,
+      date: validDate.toISOString(),
+      dateKey,
+      durationSec: Math.max(0, parseInt(session.dur, 10) || 0),
+      warmupSec: Math.max(0, parseInt(session.warm, 10) || 0),
+      stretchSec: Math.max(0, parseInt(session.str, 10) || 0),
+      totalVolume: Math.round(totalVolume),
+      totalSets,
+      feedback: '',
+      source: 'garmin',
+      garminSessionId: sid,
+      avgHr: toPosIntOrNull(session.avgHr),
+      maxHr: toPosIntOrNull(session.maxHr),
+      calories: toPosIntOrNull(session.cal),
+      esercizi
+    };
+  },
+
+  async checkCompletedWorkouts(silent = true) {
+    const cfg = this.getConfig();
+    if (!cfg.configured) {
+      if (!silent) showToast('Configura URL RTDB e pairKey prima di sincronizzare');
+      return 0;
+    }
+    if (!navigator.onLine) {
+      if (!silent) showToast('Sei offline: impossibile controllare il Garmin Bridge');
+      return 0;
+    }
+    if (this._checking) return 0;
+
+    this._checking = true;
+    try {
+      const completedUrl = this.buildEndpoint('completed');
+      const res = await fetch(completedUrl, { method: 'GET', cache: 'no-store' });
+      if (!res.ok) {
+        if (!silent) showToast(`Errore lettura Garmin Bridge (HTTP ${res.status})`);
+        return 0;
+      }
+
+      const data = await res.json();
+      if (!data || typeof data !== 'object') {
+        if (!silent) showToast('Nessun nuovo allenamento dal Garmin');
+        return 0;
+      }
+
+      const entries = (!Array.isArray(data) && data.sid && Array.isArray(data.ex))
+        ? [[null, data]]
+        : Object.entries(data);
+
+      const importedDays = [];
+      const keysToDelete = [];
+
+      entries.forEach(([key, session]) => {
+        if (!session || typeof session !== 'object') return;
+        const sid = String(session.sid || key || '').trim();
+        if (!sid) return;
+
+        const exists = DB.state.workouts.some(w => w.garminSessionId === sid);
+        if (!exists) {
+          const workoutRecord = this._convertSessionToWorkout(session, sid);
+          DB.state.workouts.push(workoutRecord);
+          importedDays.push(workoutRecord.dayNome);
+        }
+        keysToDelete.push(key);
+      });
+
+      if (importedDays.length > 0) {
+        DB.save();
+        if (typeof SchedeManager !== 'undefined') SchedeManager.renderHome();
+        if (typeof AtletaManager !== 'undefined') AtletaManager.render();
+      }
+
+      for (const key of keysToDelete) {
+        const delUrl = key === null
+          ? completedUrl
+          : this.buildEndpoint(`completed/${encodeURIComponent(key)}`);
+        try {
+          const delRes = await fetch(delUrl, { method: 'DELETE' });
+          if (!delRes.ok) {
+            console.warn('DELETE Garmin Bridge non riuscito per', key, delRes.status);
+          }
+        } catch (delErr) {
+          console.warn('Errore DELETE Garmin Bridge per', key, delErr);
+        }
+      }
+
+      if (importedDays.length === 1) {
+        showToast(`Importato dal Garmin: ${importedDays[0]}`);
+      } else if (importedDays.length > 1) {
+        showToast(`Importati ${importedDays.length} allenamenti dal Garmin`);
+      } else if (!silent) {
+        showToast('Nessun nuovo allenamento dal Garmin');
+      }
+
+      return importedDays.length;
+    } catch (err) {
+      console.error('Errore checkGarminCompletedWorkouts:', err);
+      if (!silent) showToast('Errore di rete dal Garmin Bridge');
+      return 0;
+    } finally {
+      this._checking = false;
+    }
+  }
+};
+
+async function checkGarminCompletedWorkouts(silent = true) {
+  return GarminBridge.checkCompletedWorkouts(silent);
 }

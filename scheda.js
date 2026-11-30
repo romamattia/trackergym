@@ -313,18 +313,7 @@ const SchedeManager = {
     document.getElementById('m-edit-scheda').onclick = () => this.openSchedaForm(scheda.id);
     document.getElementById('m-add-day').onclick = () => this.openDaySettings(scheda.id, null);
 
-    document.querySelectorAll('[data-open-day]').forEach(el => {
-      el.addEventListener('click', () => {
-        this.openDayEditor(scheda.id, el.dataset.openDay);
-      });
-    });
-
-    document.querySelectorAll('[data-play-day]').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.triggerWorkout(scheda.id, btn.dataset.playDay);
-      });
-    });
+    this._bindDayCardActions(scheda.id);
   },
 
   /* 4. IMPOSTAZIONI GIORNO CON TAG COLORATI */
@@ -1173,16 +1162,168 @@ const SchedeManager = {
     const addBtn = document.getElementById('m-go-add-day');
     if (addBtn) addBtn.onclick = () => this.openDaySettings(scheda.id, null);
 
-    document.querySelectorAll('[data-play-day]').forEach(btn => {
-      btn.onclick = (e) => {
-        e.stopPropagation();
-        this.triggerWorkout(scheda.id, btn.dataset.playDay);
+    this._bindDayCardActions(scheda.id, true);
+  },
+
+  _bindDayCardActions(schedaId, cardStartsWorkout = false) {
+    document.querySelectorAll('[data-open-day]').forEach(card => {
+      card.onclick = () => {
+        if (cardStartsWorkout) this.triggerWorkout(schedaId, card.dataset.openDay);
+        else this.openDayEditor(schedaId, card.dataset.openDay);
       };
     });
 
-    document.querySelectorAll('[data-open-day]').forEach(card => {
-      card.onclick = () => this.triggerWorkout(scheda.id, card.dataset.openDay);
+    document.querySelectorAll('[data-play-day]').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        this.triggerWorkout(schedaId, btn.dataset.playDay);
+      };
     });
+
+    document.querySelectorAll('[data-garmin-day]').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        this.sendDayToGarmin(schedaId, btn.dataset.garminDay, btn);
+      };
+    });
+  },
+
+  async sendDayToGarmin(schedaId, dayId, btnEl = null) {
+    const scheda = DB.state.schede.find(s => s.id === schedaId);
+    const day = scheda && (scheda.giorni || []).find(d => d.id === dayId);
+    if (!scheda || !day) return;
+
+    if (typeof GarminBridge === 'undefined' || !GarminBridge.isConfigured()) {
+      showToast('Configura URL RTDB e pairKey nelle Impostazioni');
+      return;
+    }
+
+    if (!day.esercizi || day.esercizi.length === 0) {
+      showToast('Aggiungi almeno un esercizio prima di inviare al Garmin');
+      return;
+    }
+
+    if (!navigator.onLine) {
+      showToast('Sei offline: impossibile inviare al Garmin');
+      return;
+    }
+
+    const categoria = DB.normalizeCategory(scheda.categoria);
+    const buildExPayload = (item, targetReps, grp, fallbackNote) => {
+      const perf = DB.getLastExercisePerformance(item.exerciseId, item.nome, categoria);
+      const perfSets = (perf && Array.isArray(perf.sets)) ? perf.sets : [];
+
+      let w = 0;
+      for (let i = 0; i < perfSets.length; i++) {
+        const val = parseFloat(perfSets[i].peso);
+        if (Number.isFinite(val) && val > 0) {
+          w = val;
+          break;
+        }
+      }
+
+      const pw = perfSets.length > 0
+        ? perfSets.map(st => {
+            const val = parseFloat(st.peso);
+            return Number.isFinite(val) && val >= 0 ? val : 0;
+          })
+        : [];
+
+      const lastNote = (perf && typeof perf.note === 'string') ? perf.note.trim() : '';
+      const rawNote = lastNote || (typeof fallbackNote === 'string' ? fallbackNote.trim() : '');
+      const compactNote = rawNote.replace(/\s+/g, ' ').trim();
+      const nt = compactNote.length > 180 ? `${compactNote.slice(0, 177)}...` : compactNote;
+
+      const prevParts = perfSets
+        .filter(st => (parseInt(st.reps, 10) || 0) > 0 || (parseFloat(st.peso) || 0) > 0)
+        .map(st => {
+          const reps = parseInt(st.reps, 10) || 0;
+          const peso = parseFloat(st.peso);
+          const pesoStr = Number.isFinite(peso) && peso > 0 ? String(peso) : '0';
+          return `${reps}x${pesoStr}`;
+        });
+      const prev = prevParts.length > 0 ? `Ultima: ${prevParts.join(' · ')}` : '';
+
+      return {
+        id: item.exerciseId || item.id || '',
+        n: item.nome || '',
+        g: item.gruppo || 'Altro',
+        t: item.tecnica || 'Serie Classica',
+        s: item.serie,
+        r: String(targetReps || ''),
+        w: w,
+        pw: pw,
+        nt: nt,
+        prev: prev,
+        rec: item.recupero,
+        grp: grp
+      };
+    };
+
+    let groupCounter = 0;
+    const flatEx = [];
+
+    day.esercizi.forEach(ex => {
+      const subs = Array.isArray(ex.subExercises) ? ex.subExercises : [];
+      const grp = subs.length > 0 ? ++groupCounter : 0;
+      const serie = Math.max(1, parseInt(ex.serie, 10) || 1);
+      const rec = Math.max(0, parseInt(ex.recupero, 10) || 0);
+      const tecnica = ex.tecnica || 'Serie Classica';
+      const baseNote = typeof ex.note === 'string' ? ex.note : '';
+
+      flatEx.push(buildExPayload({
+        ...ex,
+        tecnica,
+        serie,
+        recupero: rec
+      }, ex.ripetizioni, grp, baseNote));
+
+      subs.forEach(sub => {
+        flatEx.push(buildExPayload({
+          ...sub,
+          tecnica,
+          serie,
+          recupero: rec
+        }, sub.ripetizioni, grp, sub.note || baseNote));
+      });
+    });
+
+    const payload = {
+      v: 1,
+      id: `${day.id}_${Math.floor(Date.now() / 1000)}`,
+      cat: categoria,
+      schId: scheda.id,
+      sch: scheda.nome,
+      dayId: day.id,
+      day: day.nome,
+      ex: flatEx
+    };
+
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.classList.add('sending');
+    }
+
+    try {
+      const res = await fetch(GarminBridge.buildEndpoint('pending'), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        showToast(`Errore invio al Garmin (HTTP ${res.status})`);
+        return;
+      }
+      showToast('Giornata inviata al Garmin!');
+    } catch (err) {
+      console.error('Errore invio giornata al Garmin:', err);
+      showToast('Errore di rete nell\'invio al Garmin');
+    } finally {
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.classList.remove('sending');
+      }
+    }
   },
 
   triggerWorkout(schedaId, dayId) {
@@ -1223,11 +1364,22 @@ const SchedeManager = {
           </div>
           ${tagsHTML ? `<div class="day-tags-row">${tagsHTML}</div>` : ''}
         </div>
-        <button class="day-play-btn" data-play-day="${day.id}" aria-label="Avvia ${escapeHTML(day.nome)}">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" style="margin-left:2px;">
-            <polygon points="5,3 19,12 5,21"></polygon>
-          </svg>
-        </button>
+        <div class="day-card-actions">
+          <button type="button" class="day-garmin-btn" data-garmin-day="${day.id}" title="Invia al Garmin" aria-label="Invia ${escapeHTML(day.nome)} al Garmin">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="7" y="6" width="10" height="12" rx="2.5"></rect>
+              <path d="M9 6V3.5A1.5 1.5 0 0 1 10.5 2h3A1.5 1.5 0 0 1 15 3.5V6"></path>
+              <path d="M9 18v2.5A1.5 1.5 0 0 0 10.5 22h3a1.5 1.5 0 0 0 1.5-1.5V18"></path>
+              <path d="M12 10v4"></path>
+              <path d="M10.5 11.5L12 10l1.5 1.5"></path>
+            </svg>
+          </button>
+          <button type="button" class="day-play-btn" data-play-day="${day.id}" aria-label="Avvia ${escapeHTML(day.nome)}">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" style="margin-left:2px;">
+              <polygon points="5,3 19,12 5,21"></polygon>
+            </svg>
+          </button>
+        </div>
       </div>
     `;
   }
