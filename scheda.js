@@ -33,6 +33,7 @@ function closeModal() {
 
 /* --- GESTORE SCHEDE --- */
 const SchedeManager = {
+  homeCategoryFilter: 'Tutte',
 
   /* Quanti esercizi extra richiede una tecnica (SuperSet = 1 extra) */
   getRequiredSubCount(tecnica) {
@@ -41,19 +42,21 @@ const SchedeManager = {
     return 0;
   },
 
-  /* 1. AGGIORNA LA HOME (fiammella + lista schede) */
+  /* 1. AGGIORNA LA HOME (fiammella + filtro categoria + lista schede) */
   renderHome() {
     const streakEl = document.getElementById('streak-count');
     if (streakEl) {
       streakEl.textContent = DB.getWeeklyCount();
     }
 
+    const filterEl = document.getElementById('home-category-filter');
     const listEl = document.getElementById('schede-list');
     if (!listEl) return;
 
     const schede = DB.state.schede;
 
     if (!schede || schede.length === 0) {
+      if (filterEl) filterEl.innerHTML = '';
       listEl.innerHTML = `
         <div class="card" style="text-align:center; padding: 24px 16px;">
           <p style="color: var(--text-secondary); font-size: 14px; line-height: 1.5;">
@@ -65,9 +68,48 @@ const SchedeManager = {
       return;
     }
 
-    const sorted = [...schede].sort(
-      (a, b) => new Date(b.dataInizio || 0) - new Date(a.dataInizio || 0)
-    );
+    if (filterEl) {
+      const filters = [
+        { id: 'Tutte', label: 'Tutte', color: null },
+        ...DB.CATEGORIES.map(c => ({ id: c.id, label: c.label, color: c.color, softBg: c.softBg, border: c.border, textColor: c.textColor }))
+      ];
+
+      filterEl.innerHTML = filters.map(f => {
+        const isActive = this.homeCategoryFilter === f.id;
+        const activeStyle = isActive && f.color
+          ? `background:${f.softBg}; border-color:${f.border}; color:${f.textColor};`
+          : '';
+        return `
+          <button type="button" class="category-chip ${isActive ? 'active' : ''}" data-home-cat="${escapeHTML(f.id)}" style="${activeStyle}">
+            ${f.color ? `<span class="category-badge-dot" style="background:${f.color};"></span>` : ''}
+            <span>${escapeHTML(f.label)}</span>
+          </button>
+        `;
+      }).join('');
+
+      filterEl.querySelectorAll('[data-home-cat]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          this.homeCategoryFilter = btn.dataset.homeCat;
+          this.renderHome();
+        });
+      });
+    }
+
+    const sorted = [...schede]
+      .filter(s => this.homeCategoryFilter === 'Tutte' || DB.normalizeCategory(s.categoria) === this.homeCategoryFilter)
+      .sort((a, b) => new Date(b.dataInizio || 0) - new Date(a.dataInizio || 0));
+
+    if (sorted.length === 0) {
+      listEl.innerHTML = `
+        <div class="card" style="text-align:center; padding: 22px 16px;">
+          <p style="color: var(--text-secondary); font-size: 14px; line-height: 1.5;">
+            Nessuna scheda nella categoria <strong>${escapeHTML(this.homeCategoryFilter)}</strong>.<br>
+            Tocca <strong>+ Nuova scheda</strong> qui sotto per crearne una.
+          </p>
+        </div>
+      `;
+      return;
+    }
 
     listEl.innerHTML = sorted.map(scheda => {
       const nGiorni = (scheda.giorni || []).length;
@@ -77,7 +119,10 @@ const SchedeManager = {
       return `
         <div class="scheda-card" data-open-scheda="${scheda.id}">
           <div class="scheda-card-info">
-            <div class="scheda-card-title">${escapeHTML(scheda.nome)}</div>
+            <div class="scheda-card-top">
+              <div class="scheda-card-title">${escapeHTML(scheda.nome)}</div>
+              ${DB.renderCategoryBadge(scheda.categoria)}
+            </div>
             <div class="scheda-card-meta">
               ${labelGiorni}${dataStr ? ` • ${dataStr}` : ''}
             </div>
@@ -94,7 +139,7 @@ const SchedeManager = {
     });
   },
 
-  /* 2. CREA O MODIFICA SCHEDA (Nome + Data di inizio) */
+  /* 2. CREA O MODIFICA SCHEDA (Nome + Categoria + Data di inizio) */
   openSchedaForm(schedaId = null) {
     const existing = schedaId
       ? DB.state.schede.find(s => s.id === schedaId)
@@ -103,6 +148,22 @@ const SchedeManager = {
     const titolo = existing ? 'Modifica scheda' : 'Nuova scheda';
     const nomeVal = existing ? existing.nome : '';
     const dataVal = existing ? (existing.dataInizio || getTodayYMD()) : getTodayYMD();
+    let selectedCat = existing
+      ? DB.normalizeCategory(existing.categoria)
+      : (this.homeCategoryFilter !== 'Tutte' ? this.homeCategoryFilter : DB.DEFAULT_CATEGORY);
+
+    const catOptionsHTML = DB.CATEGORIES.map(c => {
+      const isSel = c.id === selectedCat;
+      return `
+        <button type="button"
+          class="category-option ${isSel ? 'selected' : ''}"
+          data-scheda-cat="${escapeHTML(c.id)}"
+          style="${isSel ? `background:${c.softBg}; border-color:${c.border};` : ''}">
+          <span class="tag-dot" style="background:${c.color};"></span>
+          <span>${escapeHTML(c.label)}</span>
+        </button>
+      `;
+    }).join('');
 
     openModal(`
       <div class="modal-header">
@@ -113,8 +174,14 @@ const SchedeManager = {
         <div class="form-group">
           <label class="form-label" for="scheda-nome">Nome della scheda</label>
           <input id="scheda-nome" class="form-input" type="text"
-            placeholder="Es. Scheda Novembre, Massa I..."
+            placeholder="Es. Scheda Novembre, Preparazione Padel..."
             value="${escapeHTML(nomeVal)}" autocomplete="off">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Categoria</label>
+          <div class="category-selector" id="scheda-category-selector">
+            ${catOptionsHTML}
+          </div>
         </div>
         <div class="form-group">
           <label class="form-label" for="scheda-data">Data di inizio</label>
@@ -134,6 +201,19 @@ const SchedeManager = {
 
     const inputNome = document.getElementById('scheda-nome');
     setTimeout(() => inputNome && inputNome.focus(), 120);
+
+    document.querySelectorAll('#scheda-category-selector [data-scheda-cat]').forEach(btn => {
+      btn.onclick = () => {
+        selectedCat = btn.dataset.schedaCat;
+        document.querySelectorAll('#scheda-category-selector [data-scheda-cat]').forEach(b => {
+          const info = DB.getCategoryInfo(b.dataset.schedaCat);
+          const isSel = b.dataset.schedaCat === selectedCat;
+          b.classList.toggle('selected', isSel);
+          b.style.background = isSel ? info.softBg : '';
+          b.style.borderColor = isSel ? info.border : '';
+        });
+      };
+    });
 
     document.getElementById('m-close').onclick = closeModal;
     document.getElementById('m-cancel').onclick = () => {
@@ -165,6 +245,7 @@ const SchedeManager = {
 
       if (existing) {
         existing.nome = nome;
+        existing.categoria = selectedCat;
         existing.dataInizio = dataInizio;
         DB.save();
         this.renderHome();
@@ -174,6 +255,7 @@ const SchedeManager = {
         const nuova = {
           id: DB.uid('sch'),
           nome,
+          categoria: selectedCat,
           dataInizio,
           giorni: []
         };
@@ -208,8 +290,9 @@ const SchedeManager = {
           <div class="modal-title" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
             ${escapeHTML(scheda.nome)}
           </div>
-          <div style="font-size: 12px; color: var(--text-secondary); margin-top: 2px;">
-            Inizio: ${formatDateIT(scheda.dataInizio)}
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size: 12px; color: var(--text-secondary); margin-top: 4px;">
+            ${DB.renderCategoryBadge(scheda.categoria)}
+            <span>Inizio: ${formatDateIT(scheda.dataInizio)}</span>
           </div>
         </div>
         <div style="display:flex; gap:8px; flex-shrink:0;">
@@ -1032,7 +1115,10 @@ const SchedeManager = {
         ${sorted.map(s => `
           <div class="scheda-card" data-choose-scheda="${s.id}">
             <div class="scheda-card-info">
-              <div class="scheda-card-title">${escapeHTML(s.nome)}</div>
+              <div class="scheda-card-top">
+                <div class="scheda-card-title">${escapeHTML(s.nome)}</div>
+                ${DB.renderCategoryBadge(s.categoria)}
+              </div>
               <div class="scheda-card-meta">
                 ${(s.giorni || []).length} giorni • Inizio ${formatDateIT(s.dataInizio)}
               </div>
@@ -1069,7 +1155,10 @@ const SchedeManager = {
         <button class="icon-circle-btn" id="m-back" aria-label="Indietro">‹</button>
         <div style="text-align:center;">
           <div class="modal-title">${escapeHTML(scheda.nome)}</div>
-          <div style="font-size:12px; color:var(--text-secondary);">Premi ▶ per iniziare</div>
+          <div style="display:flex; align-items:center; justify-content:center; gap:6px; font-size:12px; color:var(--text-secondary); margin-top:3px;">
+            ${DB.renderCategoryBadge(scheda.categoria)}
+            <span>Premi ▶ per iniziare</span>
+          </div>
         </div>
         <button class="icon-circle-btn" id="m-close">✕</button>
       </div>

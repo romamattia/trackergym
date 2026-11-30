@@ -2,7 +2,7 @@
    TRACKERGYM - SERVICE WORKER (MODALITÀ OFFLINE + CLOUD)
    ========================================================= */
 
-const CACHE_NAME = 'trackergym-cache-v8';
+const CACHE_NAME = 'trackergym-cache-v9';
 
 const ASSETS = [
   './',

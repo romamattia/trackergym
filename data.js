@@ -4,6 +4,28 @@
 
 const STORAGE_KEY = 'trackergym_data_v1';
 
+/* --- 0. CATEGORIE DI ALLENAMENTO (facilmente estendibili in futuro, es. Corsa) ---
+   Per aggiungere una nuova categoria in futuro, aggiungi un oggetto all'array qui sotto */
+const DEFAULT_WORKOUT_CATEGORY = 'Sala Pesi';
+const WORKOUT_CATEGORIES = [
+  {
+    id: 'Sala Pesi',
+    label: 'Sala Pesi',
+    color: '#e52521',
+    textColor: '#ff524d',
+    softBg: 'rgba(229, 37, 33, 0.16)',
+    border: 'rgba(229, 37, 33, 0.35)'
+  },
+  {
+    id: 'Padel Atletico',
+    label: 'Padel Atletico',
+    color: '#22c55e',
+    textColor: '#4ade80',
+    softBg: 'rgba(34, 197, 94, 0.16)',
+    border: 'rgba(34, 197, 94, 0.35)'
+  }
+];
+
 /* --- 1. TECNICHE D'INTENSITÀ (facilissime da aggiornare) ---
    Per aggiungerne una nuova in futuro, aggiungi una riga tra virgolette qui sotto */
 const TECHNIQUES = [
@@ -182,6 +204,8 @@ function createDefaultState() {
 
 /* --- 5. OGGETTO GLOBALE DB (gestisce lettura, salvataggio e calcoli) --- */
 const DB = {
+  CATEGORIES: WORKOUT_CATEGORIES,
+  DEFAULT_CATEGORY: DEFAULT_WORKOUT_CATEGORY,
   TAGS: WORKOUT_TAGS,
   TECHNIQUES: TECHNIQUES,
   MUSCLE_GROUPS: MUSCLE_GROUPS,
@@ -263,14 +287,49 @@ const DB = {
     return found ? found.color : '#64748b';
   },
 
-  /* Trova l'ultima performance registrata per un esercizio
+  /* Normalizza la categoria garantendo retrocompatibilità con i dati senza campo categoria */
+  normalizeCategory(categoria) {
+    if (!categoria || typeof categoria !== 'string') return this.DEFAULT_CATEGORY;
+    const clean = categoria.trim();
+    if (!clean) return this.DEFAULT_CATEGORY;
+    const found = this.CATEGORIES.find(c => c.id.toLowerCase() === clean.toLowerCase());
+    return found ? found.id : clean;
+  },
+
+  /* Restituisce metadati e colori della categoria */
+  getCategoryInfo(categoria) {
+    const id = this.normalizeCategory(categoria);
+    return this.CATEGORIES.find(c => c.id === id) || {
+      id,
+      label: id,
+      color: '#e52521',
+      textColor: '#ff524d',
+      softBg: 'rgba(229, 37, 33, 0.16)',
+      border: 'rgba(229, 37, 33, 0.35)'
+    };
+  },
+
+  /* Genera un badge discreto colorato per la categoria */
+  renderCategoryBadge(categoria, extraStyle = '') {
+    const info = this.getCategoryInfo(categoria);
+    return `
+      <span class="category-badge" style="background:${info.softBg}; color:${info.textColor}; border-color:${info.border}; ${extraStyle}">
+        <span class="category-badge-dot" style="background:${info.color};"></span>
+        <span>${escapeHTML(info.label)}</span>
+      </span>
+    `;
+  },
+
+  /* Trova l'ultima performance registrata per un esercizio nella stessa categoria
      (usato durante l'allenamento e nella schermata Timer di Recupero) */
-  getLastExercisePerformance(exerciseId, exerciseName) {
+  getLastExercisePerformance(exerciseId, exerciseName, categoria = DEFAULT_WORKOUT_CATEGORY) {
+    const targetCategory = this.normalizeCategory(categoria);
     const sorted = [...this.state.workouts].sort(
       (a, b) => new Date(b.date) - new Date(a.date)
     );
 
     for (const w of sorted) {
+      if (this.normalizeCategory(w.categoria) !== targetCategory) continue;
       if (!w.esercizi) continue;
       const match = w.esercizi.find(
         e =>

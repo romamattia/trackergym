@@ -139,6 +139,7 @@ const AllenamentoManager = {
 
       this._clearAllTimers();
       this.session = saved.session;
+      this.session.categoria = DB.normalizeCategory(this.session.categoria);
       this.warmupStartTime = saved.warmupStartTime || null;
       this.warmupElapsedSec = saved.warmupElapsedSec || 0;
       this.stretchStartTime = saved.stretchStartTime || null;
@@ -263,6 +264,7 @@ const AllenamentoManager = {
     this.stretchElapsedSec = 0;
 
     const now = Date.now();
+    const categoria = DB.normalizeCategory(scheda.categoria);
     this.warmupStartTime = now;
     this.warmupElapsedSec = 0;
 
@@ -303,7 +305,7 @@ const AllenamentoManager = {
         ];
 
         const members = rawMembers.map(m => {
-          const prev = DB.getLastExercisePerformance(m.exerciseId, m.nome);
+          const prev = DB.getLastExercisePerformance(m.exerciseId, m.nome, categoria);
           return {
             ...m,
             prev: prev,
@@ -324,7 +326,7 @@ const AllenamentoManager = {
         };
       }
 
-      const prev = DB.getLastExercisePerformance(ex.exerciseId, ex.nome);
+      const prev = DB.getLastExercisePerformance(ex.exerciseId, ex.nome, categoria);
       return {
         itemId: ex.id,
         isCompound: false,
@@ -345,6 +347,7 @@ const AllenamentoManager = {
     this.session = {
       schedaId: scheda.id,
       schedaNome: scheda.nome,
+      categoria: categoria,
       dayId: day.id,
       dayNome: day.nome,
       tags: day.tags || [],
@@ -1235,6 +1238,9 @@ const AllenamentoManager = {
           <div style="font-size:13px; color:var(--text-secondary); margin-top:2px;">
             ${escapeHTML(s.schedaNome)} • ${formatDateIT(getTodayYMD())}
           </div>
+          <div style="margin-top:8px;">
+            ${DB.renderCategoryBadge(s.categoria)}
+          </div>
         </div>
 
         <div class="summary-grid">
@@ -1310,6 +1316,7 @@ const AllenamentoManager = {
       id: DB.uid('wrk'),
       schedaId: s.schedaId,
       schedaNome: s.schedaNome,
+      categoria: DB.normalizeCategory(s.categoria),
       dayId: s.dayId,
       dayNome: s.dayNome,
       tags: s.tags || [],

@@ -6,6 +6,8 @@
 
 const AtletaManager = {
   activeTab: 'statistiche', // 'statistiche' | 'storico' | 'misure'
+  statsCategory: 'Sala Pesi',
+  historyCategory: 'Tutti',
   calYear: new Date().getFullYear(),
   calMonth: new Date().getMonth(), // 0 - 11
   selectedDateKey: null,
@@ -13,6 +15,25 @@ const AtletaManager = {
   selectedExerciseChart: '',
   chartMetric: 'maxWeight', // 'maxWeight' | 'est1RM'
   volumeRange: 'all',       // '30d' | 'all'
+
+  _renderCategoryChips(items, activeId, attrName) {
+    return `
+      <div class="category-filter-row" style="margin-bottom:0;">
+        ${items.map(item => {
+          const isActive = activeId === item.id;
+          const activeStyle = isActive && item.color
+            ? `background:${item.softBg}; border-color:${item.border}; color:${item.textColor};`
+            : '';
+          return `
+            <button type="button" class="category-chip ${isActive ? 'active' : ''}" ${attrName}="${escapeHTML(item.id)}" style="${activeStyle}">
+              ${item.color ? `<span class="category-badge-dot" style="background:${item.color};"></span>` : ''}
+              <span>${escapeHTML(item.label)}</span>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    `;
+  },
 
   /* 1. AGGIORNA HEADER PROFILO E CONTENUTO DEL TAB ATTIVO */
   render() {
@@ -58,8 +79,8 @@ const AtletaManager = {
     const container = document.getElementById('atleta-content');
     if (!container) return;
 
-    const workouts = DB.state.workouts;
-    if (!workouts || workouts.length === 0) {
+    const allWorkouts = DB.state.workouts;
+    if (!allWorkouts || allWorkouts.length === 0) {
       container.innerHTML = `
         <div class="empty-state">
           <h3>Nessuna statistica ancora</h3>
@@ -69,6 +90,36 @@ const AtletaManager = {
           </button>
         </div>
       `;
+      const btn = document.getElementById('stats-start-btn');
+      if (btn) btn.onclick = () => SchedeManager.openStartWorkoutSelector();
+      return;
+    }
+
+    if (!DB.CATEGORIES.some(c => c.id === this.statsCategory)) {
+      this.statsCategory = DB.DEFAULT_CATEGORY;
+    }
+
+    const catInfo = DB.getCategoryInfo(this.statsCategory);
+    const catSwitcherHTML = this._renderCategoryChips(DB.CATEGORIES, this.statsCategory, 'data-stats-cat');
+    const workouts = allWorkouts.filter(w => DB.normalizeCategory(w.categoria) === this.statsCategory);
+
+    if (workouts.length === 0) {
+      container.innerHTML = `
+        ${catSwitcherHTML}
+        <div class="empty-state">
+          <h3>Nessuna statistica per ${escapeHTML(catInfo.label)}</h3>
+          <p>Completa almeno un allenamento nella categoria ${escapeHTML(catInfo.label)} per visualizzare grafici, massimali e volumi dedicati.</p>
+          <button id="stats-start-btn" class="btn-primary-pill" style="max-width:260px;">
+            Avvia allenamento
+          </button>
+        </div>
+      `;
+      container.querySelectorAll('[data-stats-cat]').forEach(btn => {
+        btn.onclick = () => {
+          this.statsCategory = btn.dataset.statsCat;
+          this._renderStatistiche();
+        };
+      });
       const btn = document.getElementById('stats-start-btn');
       if (btn) btn.onclick = () => SchedeManager.openStartWorkoutSelector();
       return;
@@ -169,7 +220,7 @@ const AtletaManager = {
 
     const selectedExData = exerciseMap.get(this.selectedExerciseChart);
     const chartHTML = selectedExData
-      ? this._buildExerciseChartSVG(selectedExData.history, this.chartMetric)
+      ? this._buildExerciseChartSVG(selectedExData.history, this.chartMetric, catInfo)
       : '<p style="color:var(--text-secondary); font-size:13px;">Completa serie con peso per generare il grafico.</p>';
 
     const prList = Array.from(exerciseMap.values())
@@ -177,6 +228,8 @@ const AtletaManager = {
       .sort((a, b) => b.best1RM - a.best1RM);
 
     container.innerHTML = `
+      ${catSwitcherHTML}
+
       <div class="card">
         <div class="card-header-row">
           <div class="card-title">Andamento esercizio</div>
@@ -221,7 +274,7 @@ const AtletaManager = {
                 </span>
               </div>
               <div class="volume-bar-track">
-                <div class="volume-bar-fill" style="width:${pct}%;"></div>
+                <div class="volume-bar-fill" style="width:${pct}%; background:${catInfo.color};"></div>
               </div>
             </div>
           `;
@@ -243,13 +296,20 @@ const AtletaManager = {
               </div>
             </div>
             <div style="text-align:right;">
-              <div class="pr-weight">${item.best1RM} kg</div>
+              <div class="pr-weight" style="color:${catInfo.textColor};">${item.best1RM} kg</div>
               <div style="font-size:11px; color:var(--text-secondary);">1RM stimato</div>
             </div>
           </div>
         `).join('') : `<p style="color:var(--text-secondary); font-size:13px;">Registra i pesi durante gli allenamenti per calcolare i tuoi massimali.</p>`}
       </div>
     `;
+
+    container.querySelectorAll('[data-stats-cat]').forEach(btn => {
+      btn.onclick = () => {
+        this.statsCategory = btn.dataset.statsCat;
+        this._renderStatistiche();
+      };
+    });
 
     const sel = document.getElementById('stats-ex-select');
     if (sel) {
@@ -274,7 +334,7 @@ const AtletaManager = {
     });
   },
 
-  _buildExerciseChartSVG(history, metric) {
+  _buildExerciseChartSVG(history, metric, catInfo = DB.getCategoryInfo(DB.DEFAULT_CATEGORY)) {
     const data = history.map(h => ({
       date: h.date,
       val: metric === 'est1RM' ? h.est1RM : h.maxWeight
@@ -331,10 +391,13 @@ const AtletaManager = {
     const diffColor = diff >= 0 ? 'var(--success)' : 'var(--danger)';
     const diffSign = diff > 0 ? '+' : '';
 
+    const lineColor = catInfo.color || '#ff3b30';
+    const textAccent = catInfo.textColor || 'var(--accent-bright)';
+
     return `
       <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:6px;">
         <div>
-          <span style="font-size:22px; font-weight:900; color:var(--accent-bright);">${latestVal} kg</span>
+          <span style="font-size:22px; font-weight:900; color:${textAccent};">${latestVal} kg</span>
           <span style="font-size:12px; color:var(--text-secondary); margin-left:6px;">ultima seduta</span>
         </div>
         ${data.length > 1 ? `
@@ -347,15 +410,15 @@ const AtletaManager = {
       <svg class="chart-svg" viewBox="0 0 ${W} ${H}">
         <defs>
           <linearGradient id="tgChartGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#ff3b30" stop-opacity="0.35"/>
-            <stop offset="100%" stop-color="#ff3b30" stop-opacity="0.0"/>
+            <stop offset="0%" stop-color="${lineColor}" stop-opacity="0.35"/>
+            <stop offset="100%" stop-color="${lineColor}" stop-opacity="0.0"/>
           </linearGradient>
         </defs>
         ${gridHTML}
         ${points.length > 1 ? `<polygon points="${areaPts}" fill="url(#tgChartGrad)" />` : ''}
-        ${points.length > 1 ? `<polyline fill="none" stroke="#ff3b30" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" points="${polylinePts}" />` : ''}
+        ${points.length > 1 ? `<polyline fill="none" stroke="${lineColor}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" points="${polylinePts}" />` : ''}
         ${points.map(p => `
-          <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.2" fill="#000000" stroke="#ff3b30" stroke-width="2.4" />
+          <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.2" fill="#000000" stroke="${lineColor}" stroke-width="2.4" />
         `).join('')}
         <text x="${padL}" y="${H - 6}" fill="#98989f" font-size="10" text-anchor="start">${firstDate}</text>
         ${data.length > 1 ? `<text x="${W - padR}" y="${H - 6}" fill="#98989f" font-size="10" text-anchor="end">${lastDate}</text>` : ''}
@@ -371,7 +434,27 @@ const AtletaManager = {
     if (!container) return;
 
     const workouts = DB.state.workouts;
-    const trainedDates = new Set(workouts.map(w => w.dateKey));
+    const historyFilterItems = [
+      { id: 'Tutti', label: 'Tutti', color: null },
+      ...DB.CATEGORIES
+    ];
+    const historyFilterHTML = this._renderCategoryChips(historyFilterItems, this.historyCategory, 'data-history-cat');
+
+    const workoutsByCat = this.historyCategory === 'Tutti'
+      ? workouts
+      : workouts.filter(w => DB.normalizeCategory(w.categoria) === this.historyCategory);
+
+    const catOrder = DB.CATEGORIES.map(c => c.id);
+    const dateCategoriesMap = new Map();
+    workoutsByCat.forEach(w => {
+      if (!w.dateKey) return;
+      const cat = DB.normalizeCategory(w.categoria);
+      if (!dateCategoriesMap.has(w.dateKey)) {
+        dateCategoriesMap.set(w.dateKey, new Set());
+      }
+      dateCategoriesMap.get(w.dateKey).add(cat);
+    });
+
     const todayKey = getTodayYMD();
 
     const firstOfMonth = new Date(this.calYear, this.calMonth, 1);
@@ -387,13 +470,38 @@ const AtletaManager = {
       const mStr = String(this.calMonth + 1).padStart(2, '0');
       const dStr = String(d).padStart(2, '0');
       const key = `${this.calYear}-${mStr}-${dStr}`;
-      const isTrained = trainedDates.has(key);
+      const catsOnDay = dateCategoriesMap.has(key)
+        ? Array.from(dateCategoriesMap.get(key)).sort((a, b) => {
+            const ia = catOrder.indexOf(a);
+            const ib = catOrder.indexOf(b);
+            return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+          })
+        : [];
+      const isTrained = catsOnDay.length > 0;
+      const isMulti = catsOnDay.length > 1;
       const isToday = key === todayKey;
       const isSelected = key === this.selectedDateKey;
 
+      let dayStyle = '';
+      if (catsOnDay.length === 1) {
+        dayStyle = `background:${DB.getCategoryInfo(catsOnDay[0]).color};`;
+      } else if (catsOnDay.length === 2) {
+        const c0 = DB.getCategoryInfo(catsOnDay[0]).color;
+        const c1 = DB.getCategoryInfo(catsOnDay[1]).color;
+        dayStyle = `background:linear-gradient(135deg, ${c0} 0%, ${c0} 48%, ${c1} 52%, ${c1} 100%);`;
+      } else if (catsOnDay.length > 2) {
+        const step = 100 / catsOnDay.length;
+        const stops = catsOnDay.map((cid, idx) => {
+          const col = DB.getCategoryInfo(cid).color;
+          return `${col} ${(idx * step).toFixed(1)}% ${((idx + 1) * step).toFixed(1)}%`;
+        }).join(', ');
+        dayStyle = `background:conic-gradient(${stops});`;
+      }
+
       calCells += `
         <button type="button"
-          class="calendar-day ${isTrained ? 'trained' : ''} ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''}"
+          class="calendar-day ${isTrained ? 'trained' : ''} ${isMulti ? 'trained-multi' : ''} ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''}"
+          style="${dayStyle}"
           data-cal-date="${key}">
           ${d}
         </button>
@@ -401,19 +509,21 @@ const AtletaManager = {
     }
 
     const q = this.historySearch.trim().toLowerCase();
-    const filteredWorkouts = [...workouts]
+    const filteredWorkouts = [...workoutsByCat]
       .sort((a, b) => new Date(b.date) - new Date(a.date))
       .filter(w => {
         if (this.selectedDateKey && w.dateKey !== this.selectedDateKey) return false;
         if (!q) return true;
         const inTitle = (w.dayNome || '').toLowerCase().includes(q) || (w.schedaNome || '').toLowerCase().includes(q);
+        const inCat = DB.normalizeCategory(w.categoria).toLowerCase().includes(q);
         const inFeedback = (w.feedback || '').toLowerCase().includes(q);
         const inEx = (w.esercizi || []).some(e => (e.nome || '').toLowerCase().includes(q));
-        return inTitle || inFeedback || inEx;
+        return inTitle || inCat || inFeedback || inEx;
       });
 
     const listHTML = filteredWorkouts.length > 0
       ? filteredWorkouts.map(w => {
+          const wCatInfo = DB.getCategoryInfo(w.categoria);
           const tagsHTML = (w.tags || []).map(tag => `
             <span class="tag-mini">
               <span class="tag-dot" style="background:${DB.getTagColor(tag)};"></span>
@@ -424,14 +534,17 @@ const AtletaManager = {
           return `
             <div class="card" style="padding:16px; cursor:pointer;" data-open-workout="${w.id}">
               <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
-                <div>
-                  <div style="font-size:16px; font-weight:800;">${escapeHTML(w.dayNome)}</div>
-                  <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">
+                <div style="min-width:0;">
+                  <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <div style="font-size:16px; font-weight:800;">${escapeHTML(w.dayNome)}</div>
+                    ${DB.renderCategoryBadge(w.categoria)}
+                  </div>
+                  <div style="font-size:12px; color:var(--text-secondary); margin-top:3px;">
                     ${escapeHTML(w.schedaNome)} • ${formatDateIT(w.date)}
                   </div>
                 </div>
                 <div style="text-align:right; flex-shrink:0;">
-                  <div style="font-size:14px; font-weight:800; color:var(--accent-bright);">
+                  <div style="font-size:14px; font-weight:800; color:${wCatInfo.textColor};">
                     ${(w.totalVolume || 0).toLocaleString('it-IT')} kg
                   </div>
                   <div style="font-size:11px; color:var(--text-secondary);">
@@ -447,17 +560,36 @@ const AtletaManager = {
         <div class="card" style="text-align:center; padding:24px 16px;">
           <p style="color:var(--text-secondary); font-size:14px;">
             ${this.selectedDateKey
-              ? `Nessun allenamento registrato il ${formatDateIT(this.selectedDateKey)}.`
+              ? `Nessun allenamento registrato il ${formatDateIT(this.selectedDateKey)}${this.historyCategory !== 'Tutti' ? ` (${escapeHTML(this.historyCategory)})` : ''}.`
               : 'Nessun allenamento trovato nello storico.'}
           </p>
         </div>
       `;
+
+    const legendHTML = `
+      <div class="calendar-legend">
+        ${DB.CATEGORIES.map(c => `
+          <span class="calendar-legend-item">
+            <span class="category-badge-dot" style="background:${c.color}; width:8px; height:8px;"></span>
+            <span>${escapeHTML(c.label)}</span>
+          </span>
+        `).join('')}
+        ${DB.CATEGORIES.length >= 2 ? `
+          <span class="calendar-legend-item">
+            <span class="category-badge-dot" style="width:8px; height:8px; background:linear-gradient(135deg, ${DB.CATEGORIES[0].color} 50%, ${DB.CATEGORIES[1].color} 50%);"></span>
+            <span>Entrambi</span>
+          </span>
+        ` : ''}
+      </div>
+    `;
 
     container.innerHTML = `
       <button id="btn-add-past-workout" class="btn-dashed-card" style="padding:14px;">
         <span class="plus-circle">+</span>
         <span>Registra allenamento passato</span>
       </button>
+
+      ${historyFilterHTML}
 
       <div class="search-bar">
         <span style="color:var(--text-secondary);">🔍</span>
@@ -483,6 +615,8 @@ const AtletaManager = {
           ${calCells}
         </div>
 
+        ${legendHTML}
+
         ${this.selectedDateKey ? `
           <div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center; font-size:13px;">
             <span style="color:var(--text-secondary);">Filtro giorno: <strong>${formatDateIT(this.selectedDateKey)}</strong></span>
@@ -495,6 +629,13 @@ const AtletaManager = {
         ${listHTML}
       </div>
     `;
+
+    container.querySelectorAll('[data-history-cat]').forEach(btn => {
+      btn.onclick = () => {
+        this.historyCategory = btn.dataset.historyCat;
+        this._renderStorico();
+      };
+    });
 
     document.getElementById('btn-add-past-workout').onclick = () => {
       this.openManualWorkoutModal(this.selectedDateKey || getTodayYMD());
@@ -586,6 +727,7 @@ const AtletaManager = {
 
     const buildExercisesFromSelection = () => {
       const scheda = schede.find(s => s.id === draft.schedaId);
+      const categoria = DB.normalizeCategory(scheda && scheda.categoria);
       const day = scheda && (scheda.giorni || []).find(d => d.id === draft.dayId);
       if (!day || !day.esercizi) {
         draft.esercizi = [];
@@ -593,7 +735,7 @@ const AtletaManager = {
       }
 
       const makeItem = (baseEx, tecnica, recupero, nSerie, note) => {
-        const prev = DB.getLastExercisePerformance(baseEx.exerciseId, baseEx.nome);
+        const prev = DB.getLastExercisePerformance(baseEx.exerciseId, baseEx.nome, categoria);
         const sets = [];
         for (let i = 0; i < nSerie; i++) {
           const prevSet = prev && prev.sets && prev.sets[i] ? prev.sets[i] : null;
@@ -648,7 +790,7 @@ const AtletaManager = {
           <div class="form-group">
             <label class="form-label" for="mw-scheda">Scheda</label>
             <select id="mw-scheda" class="form-select">
-              ${schede.map(s => `<option value="${s.id}" ${s.id === draft.schedaId ? 'selected' : ''}>${escapeHTML(s.nome)}</option>`).join('')}
+              ${schede.map(s => `<option value="${s.id}" ${s.id === draft.schedaId ? 'selected' : ''}>${escapeHTML(s.nome)} (${escapeHTML(DB.normalizeCategory(s.categoria))})</option>`).join('')}
             </select>
           </div>
         </div>
@@ -936,6 +1078,7 @@ const AtletaManager = {
         id: DB.uid('wrk'),
         schedaId: scheda.id,
         schedaNome: scheda.nome,
+        categoria: DB.normalizeCategory(scheda.categoria),
         dayId: day.id,
         dayNome: day.nome,
         tags: day.tags || [],
@@ -1001,7 +1144,10 @@ const AtletaManager = {
       <div class="modal-header">
         <div>
           <div class="modal-title">${escapeHTML(w.dayNome)}</div>
-          <div style="font-size:12px; color:var(--text-secondary);">${escapeHTML(w.schedaNome)} • ${formatDateIT(w.date)}</div>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:12px; color:var(--text-secondary); margin-top:3px;">
+            ${DB.renderCategoryBadge(w.categoria)}
+            <span>${escapeHTML(w.schedaNome)} • ${formatDateIT(w.date)}</span>
+          </div>
         </div>
         <button class="icon-circle-btn" id="m-close">✕</button>
       </div>
@@ -1023,7 +1169,6 @@ const AtletaManager = {
             <div class="summary-value">${formatSeconds(w.stretchSec || 0)}</div>
             <div class="summary-label">Stretching</div>
           </div>
-        </div>
         </div>
 
         ${w.feedback ? `
