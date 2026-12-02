@@ -22,8 +22,8 @@
 | `style.css` | Design system dark mode (rosso `#e52521` / verde `#22c55e`), layout mobile-first, safe area iOS, calendario, modali e schermate live. |
 | `data.js` | Modello dati (`DB`), categorie allenamento (`WORKOUT_CATEGORIES`), tecniche, tag muscolari, libreria esercizi, calcolo 1RM (Epley), calcolo % massa grassa (Jackson-Pollock + Siri), storico isolato per categoria, backup JSON e ponte REST `GarminBridge`. |
 | `scheda.js` | Gestione CRUD schede multi-giorno con categoria, filtro rapido in Home, tag muscolari, libreria esercizi, configurazione serie/recupero/tecniche (SuperSet/TriSet), flusso "Avvia allenamento" e invio giornata al Garmin. |
-| `allenamento.js` | Sessione live completa: Riscaldamento & Mobilità, tracciamento serie (singole, SuperSet, TriSet), riferimento "Ultima volta" isolato per categoria, timer di recupero con avviso audio/vibrazione, Stretching finale, resoconto e autosalvataggio anti-chiusura. |
-| `atleta.js` | Sezione Atleta con 3 tab: **Statistiche** (grafici SVG, volume per gruppo, PR separati per categoria), **Storico** (ricerca, calendario mensile multi-categoria, inserimento manuale allenamenti passati, dettaglio/eliminazione seduta e metriche Garmin), **Misure** (fondamentali, circonferenze, pliche) e **Impostazioni** (Garmin Bridge, backup, reset). |
+| `allenamento.js` | Sessione live completa: Riscaldamento & Mobilità, tracciamento serie (singole, SuperSet, TriSet), riferimento "Ultima volta" isolato per categoria, timer di recupero con avviso audio/vibrazione e annullamento rapido serie, Stretching finale con ritorno agli esercizi, resoconto modificabile inline e autosalvataggio anti-chiusura. |
+| `atleta.js` | Sezione Atleta con 3 tab: **Statistiche** (grafici SVG, volume per gruppo, PR separati per categoria), **Storico** (ricerca, calendario mensile multi-categoria, inserimento manuale allenamenti passati, dettaglio/modifica/eliminazione seduta e metriche Garmin), **Misure** (fondamentali, circonferenze, pliche) e **Impostazioni** (Garmin Bridge, backup, reset). |
 | `cloud.js` | Configurazione Firebase e motore `CloudSync` per login/registrazione, sync bidirezionale, gestione offline e reset completo locale + cloud. |
 | `app.js` | Bootstrap applicazione (`App.init`), avvio sync automatica Garmin Bridge, routing tra viste, menu azione rapida (`+`), binding eventi globali e registrazione Service Worker. |
 | `sw.js` | Service Worker per caching degli asset statici (`CACHE_NAME`) e supporto offline; esclude le chiamate esterne verso Firebase. |
@@ -39,12 +39,12 @@
 - **Allenamento Live:**
   - Fase iniziale di **Riscaldamento & Mobilità** con cronometro dedicato.
   - Registrazione serie (Kg, Reps, RPE), aggiunta/rimozione serie live e banner **"Ultima volta"** filtrato sulla categoria della scheda.
-  - **Timer di recupero** automatico a fine serie con controlli `-15s` / `+15s` / `Salta`, segnale sonoro/vibrazione e riepilogo "Ultima volta".
-  - Fase finale di **Stretching & Mobilità** e **Resoconto** con durata, volume, riscaldamento, stretching e feedback.
+  - **Timer di recupero** automatico a fine serie con controlli `-15s` / `+15s` / `Salta recupero`, pulsante discreto **`Annulla serie`** (ferma il timer, toglie la spunta alla serie o round SuperSet/TriSet appena completato mantenendo i dati inseriti e riporta all'esercizio), segnale sonoro/vibrazione e riepilogo "Ultima volta".
+  - Fase finale di **Stretching & Mobilità** (con pulsante discreto **`Torna agli esercizi`** per tornare all'ultimo esercizio senza perdere i progressi) e **Resoconto** con durata, volume, riscaldamento, stretching, feedback ed **editor inline per ogni esercizio** (modifica peso, reps, RPE, note tecniche, aggiunta/rimozione serie con aggiornamento in tempo reale di volume e conteggi prima del salvataggio finale).
   - **Autosalvataggio anti-chiusura** su `localStorage` in caso di cambio app o ricaricamento pagina.
 - **Sezione Atleta:**
   - **Statistiche:** switch immediato tra `Sala Pesi` e `Padel Atletico`, grafici SVG (Carico max / 1RM stimato), volume per gruppo muscolare (30 gg / Tutto) e classifica PR.
-  - **Storico & Calendario:** filtro `Tutti` / `Sala Pesi` / `Padel Atletico`, calendario mensile con codice colore per categoria (e doppio indicatore nello stesso giorno se presenti entrambe), ricerca testuale e dettaglio completo seduta.
+  - **Storico & Calendario:** filtro `Tutti` / `Sala Pesi` / `Padel Atletico`, calendario mensile con codice colore per categoria (e doppio indicatore nello stesso giorno se presenti entrambe), ricerca testuale, dettaglio completo seduta e **modifica allenamenti salvati** (durate, feedback, note tecniche, serie, aggiunta/rimozione singola serie con ricalcolo automatico del volume, preservazione metadati/Garmin e sync su Firestore).
   - **Inserimento manuale:** registrazione di allenamenti passati con categoria ereditata dalla scheda e placeholder precompilati dallo storico della stessa categoria.
   - **Misure corporee e pliche:** massimali fondamentali, circonferenze, 6 pliche antropometriche e stima automatica `% Massa Grassa`.
 - **Backup e Reset:** esportazione/ripristino `.json` e azzeramento completo della memoria locale e Cloud.

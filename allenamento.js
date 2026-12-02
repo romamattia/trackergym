@@ -25,6 +25,11 @@ const AllenamentoManager = {
   stretchStartTime: null,
   stretchElapsedSec: 0,
 
+  // Stato editor inline nel riepilogo e audio timer recupero
+  summaryEditingKey: null,
+  _activeAudioCtx: null,
+  _activeOsc: null,
+
   /* --- HELPER INTERNI PER ESERCIZI SINGOLI E COMPOSTI (SuperSet / TriSet) --- */
   _getRoundCount(ex) {
     if (ex.isCompound && Array.isArray(ex.members) && ex.members[0]) {
@@ -66,24 +71,55 @@ const AllenamentoManager = {
   /* Espande eventuali SuperSet/TriSet nei singoli esercizi per resoconto e statistiche */
   _flattenSessionExercises(s) {
     const list = [];
-    (s.esercizi || []).forEach(ex => {
+    (s.esercizi || []).forEach((ex, exIdx) => {
       if (ex.isCompound && Array.isArray(ex.members)) {
-        ex.members.forEach(m => {
+        ex.members.forEach((m, mIdx) => {
           list.push({
+            summaryKey: `${exIdx}-${mIdx}`,
+            sourceRef: m,
             exerciseId: m.exerciseId,
             nome: m.nome,
             gruppo: m.gruppo || 'Altro',
             tecnica: ex.tecnica,
             recupero: ex.recupero,
-            note: ex.note || '',
+            note: m.note !== undefined ? m.note : (ex.note || ''),
             sets: m.sets || []
           });
         });
       } else {
-        list.push(ex);
+        list.push({
+          ...ex,
+          summaryKey: `${exIdx}`,
+          sourceRef: ex,
+          note: ex.note || '',
+          sets: ex.sets || []
+        });
       }
     });
     return list;
+  },
+
+  _computeSummaryStats(flatExercises) {
+    let completedSets = 0;
+    let totalVolume = 0;
+    let totalExercisesDone = 0;
+
+    flatExercises.forEach(ex => {
+      const done = (ex.sets || []).filter(st => st.completed);
+      if (done.length > 0) totalExercisesDone++;
+      done.forEach(st => {
+        completedSets++;
+        const p = parseFloat(String(st.peso).replace(',', '.')) || 0;
+        const r = parseInt(st.reps, 10) || 0;
+        totalVolume += p * r;
+      });
+    });
+
+    return {
+      completedSets,
+      totalVolume: Math.round(totalVolume),
+      totalExercisesDone
+    };
   },
 
   /* 0. ATTIVA IL SALVATAGGIO AUTOMATICO QUANDO CAMBI APP SU IPHONE */
@@ -138,6 +174,7 @@ const AllenamentoManager = {
       }
 
       this._clearAllTimers();
+      this.summaryEditingKey = null;
       this.session = saved.session;
       this.session.categoria = DB.normalizeCategory(this.session.categoria);
       this.warmupStartTime = saved.warmupStartTime || null;
@@ -258,6 +295,7 @@ const AllenamentoManager = {
     }
 
     this._clearAllTimers();
+    this.summaryEditingKey = null;
     this.restEndTime = null;
     this.restContext = null;
     this.stretchStartTime = null;
@@ -906,13 +944,19 @@ const AllenamentoManager = {
       return;
     }
 
+    const completedRef = {
+      exerciseIndex: s.currentIndex,
+      setIndex: setIdx
+    };
+
     if (allSetsDone && hasNextExercise) {
       const nextEx = s.esercizi[s.currentIndex + 1];
       this._openRestTimer(ex.recupero, {
         exerciseName: this._getExerciseDisplayName(nextEx),
         prevList: this._buildRestPrevList(nextEx),
         nextIndexOnFinish: s.currentIndex + 1,
-        isTransition: true
+        isTransition: true,
+        completedRef
       });
       return;
     }
@@ -921,13 +965,15 @@ const AllenamentoManager = {
       exerciseName: this._getExerciseDisplayName(ex),
       prevList: this._buildRestPrevList(ex),
       nextIndexOnFinish: null,
-      isTransition: false
+      isTransition: false,
+      completedRef
     });
   },
 
   /* 5. SCHERMATA DEDICATA TIMER DI RECUPERO */
   _openRestTimer(seconds, context, customEndTime = null) {
     this._clearRestTimer();
+    this._stopRestAudio();
     this.restContext = context;
     this.restEndTime = customEndTime || (Date.now() + seconds * 1000);
     this._persistSession();
@@ -940,7 +986,7 @@ const AllenamentoManager = {
       : [{ nome: context.exerciseName, prev: context.prevData || null }];
 
     const prevHTML = `
-      <div class="rest-prev-card" style="max-height:36vh; overflow-y:auto;">
+      <div class="rest-prev-card" style="max-height:34vh; overflow-y:auto;">
         <div class="rest-prev-title">
           ${context.isTransition ? 'Prossimo blocco • Ultima volta' : 'Ultima volta'}
         </div>
@@ -970,6 +1016,8 @@ const AllenamentoManager = {
       </div>
     `;
 
+    const hasCompletedRef = Boolean(context && context.completedRef);
+
     const restEl = document.createElement('div');
     restEl.id = 'rest-screen-overlay';
     restEl.className = 'rest-screen';
@@ -990,10 +1038,17 @@ const AllenamentoManager = {
 
       ${prevHTML}
 
-      <div class="rest-controls">
-        <button id="rest-minus-15" class="btn-secondary" style="flex:0.7;">-15s</button>
-        <button id="rest-plus-15" class="btn-secondary" style="flex:0.7;">+15s</button>
-        <button id="rest-skip" class="btn-primary">Salta ›</button>
+      <div class="rest-actions-stack">
+        <div class="rest-controls">
+          <button id="rest-minus-15" class="btn-secondary" style="flex:0.65;">-15s</button>
+          <button id="rest-plus-15" class="btn-secondary" style="flex:0.65;">+15s</button>
+          <button id="rest-skip" class="btn-primary">Salta recupero</button>
+        </div>
+        ${hasCompletedRef ? `
+          <button type="button" id="rest-cancel-set" class="btn-rest-cancel">
+            Annulla serie
+          </button>
+        ` : ''}
       </div>
     `;
 
@@ -1031,6 +1086,47 @@ const AllenamentoManager = {
     document.getElementById('rest-skip').onclick = () => {
       this._finishRestTimer();
     };
+
+    const cancelSetBtn = document.getElementById('rest-cancel-set');
+    if (cancelSetBtn) {
+      cancelSetBtn.onclick = () => {
+        this._cancelCompletedSetFromRest();
+      };
+    }
+  },
+
+  _cancelCompletedSetFromRest() {
+    this._clearRestTimer();
+    this._stopRestAudio();
+
+    const el = document.getElementById('rest-screen-overlay');
+    if (el) el.remove();
+
+    const ref = this.restContext ? this.restContext.completedRef : null;
+    this.restEndTime = null;
+    this.restContext = null;
+
+    if (this.session && ref && this.session.esercizi && this.session.esercizi[ref.exerciseIndex]) {
+      this.session.currentIndex = ref.exerciseIndex;
+      this.session.phase = 'workout';
+      const targetEx = this.session.esercizi[ref.exerciseIndex];
+
+      if (targetEx.isCompound && Array.isArray(targetEx.members)) {
+        targetEx.members.forEach(m => {
+          if (m.sets && m.sets[ref.setIndex]) {
+            m.sets[ref.setIndex].completed = false;
+          }
+        });
+      } else if (targetEx.sets && targetEx.sets[ref.setIndex]) {
+        targetEx.sets[ref.setIndex].completed = false;
+      }
+
+      this._persistSession();
+      this._renderWorkoutExercise();
+      showToast('Serie annullata');
+    } else {
+      this._persistSession();
+    }
   },
 
   _finishRestTimer() {
@@ -1051,6 +1147,25 @@ const AllenamentoManager = {
     }
   },
 
+  _stopRestAudio() {
+    try {
+      if (this._activeOsc) {
+        this._activeOsc.stop();
+        this._activeOsc.disconnect();
+        this._activeOsc = null;
+      }
+    } catch (e) {}
+    try {
+      if (this._activeAudioCtx) {
+        this._activeAudioCtx.close();
+        this._activeAudioCtx = null;
+      }
+    } catch (e) {}
+    if (navigator.vibrate) {
+      try { navigator.vibrate(0); } catch (e) {}
+    }
+  },
+
   _playRestBeep() {
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -1064,6 +1179,15 @@ const AllenamentoManager = {
       gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
       osc.connect(gain);
       gain.connect(ctx.destination);
+      this._activeAudioCtx = ctx;
+      this._activeOsc = osc;
+      osc.onended = () => {
+        if (this._activeOsc === osc) this._activeOsc = null;
+        if (this._activeAudioCtx === ctx) {
+          this._activeAudioCtx = null;
+          try { ctx.close(); } catch (e) {}
+        }
+      };
       osc.start();
       osc.stop(ctx.currentTime + 0.45);
     } catch (e) {}
@@ -1074,7 +1198,9 @@ const AllenamentoManager = {
 
   /* 6. SCHERMATA STRETCHING */
   _startStretching() {
+    if (!this.session) return;
     this._clearRestTimer();
+    this._stopRestAudio();
     this.restEndTime = null;
     this.restContext = null;
     const restEl = document.getElementById('rest-screen-overlay');
@@ -1087,6 +1213,20 @@ const AllenamentoManager = {
 
     this._renderStretching();
     this._startStretchTicker();
+  },
+
+  _backToLastExerciseFromStretching() {
+    clearInterval(this.stretchInterval);
+    this.stretchInterval = null;
+    this.stretchStartTime = null;
+    this.stretchElapsedSec = 0;
+    if (!this.session) return;
+    this.session.phase = 'workout';
+    if (Array.isArray(this.session.esercizi) && this.session.esercizi.length > 0) {
+      this.session.currentIndex = this.session.esercizi.length - 1;
+    }
+    this._persistSession();
+    this.renderCurrentPhase();
   },
 
   _renderStretching() {
@@ -1133,16 +1273,15 @@ const AllenamentoManager = {
         <button id="btn-skip-stretch" class="btn-link-accent" style="margin-top:6px;">
           Salta stretching
         </button>
+
+        <button type="button" id="btn-stretch-back-workout" class="btn-subtle-ghost">
+          ‹ Torna agli esercizi
+        </button>
       </div>
     `;
 
-    document.getElementById('stretch-back-workout').onclick = () => {
-      clearInterval(this.stretchInterval);
-      this.stretchStartTime = null;
-      this.session.phase = 'workout';
-      this._persistSession();
-      this.renderCurrentPhase();
-    };
+    document.getElementById('stretch-back-workout').onclick = () => this._backToLastExerciseFromStretching();
+    document.getElementById('btn-stretch-back-workout').onclick = () => this._backToLastExerciseFromStretching();
 
     document.getElementById('btn-finish-workout').onclick = () => {
       clearInterval(this.stretchInterval);
@@ -1153,6 +1292,7 @@ const AllenamentoManager = {
       this.session.totalDurationSec = Math.floor((Date.now() - this.session.startTime) / 1000);
       this.session.stretchDurationSec = this.stretchElapsedSec;
       this.session.phase = 'summary';
+      this.summaryEditingKey = null;
       this._persistSession();
       this.renderCurrentPhase();
     };
@@ -1167,37 +1307,115 @@ const AllenamentoManager = {
       this.session.totalDurationSec = Math.floor((Date.now() - this.session.startTime) / 1000);
       this.session.stretchDurationSec = 0;
       this.session.phase = 'summary';
+      this.summaryEditingKey = null;
       this._persistSession();
       this.renderCurrentPhase();
     };
   },
 
   /* 7. SCHERMATA RESOCONTO FINALE E FEEDBACK */
+  _updateSummaryLiveMetrics() {
+    if (!this.session) return;
+    const flatExercises = this._flattenSessionExercises(this.session);
+    const { completedSets, totalVolume, totalExercisesDone } = this._computeSummaryStats(flatExercises);
+
+    const volEl = document.getElementById('summary-total-volume');
+    if (volEl) volEl.textContent = `${totalVolume.toLocaleString('it-IT')} kg`;
+
+    const setsEl = document.getElementById('summary-completed-sets');
+    if (setsEl) setsEl.textContent = String(completedSets);
+
+    const exDoneEl = document.getElementById('summary-exercises-done');
+    if (exDoneEl) exDoneEl.textContent = String(totalExercisesDone);
+
+    const exTitleCountEl = document.getElementById('summary-exercises-title-count');
+    if (exTitleCountEl) exTitleCountEl.textContent = String(totalExercisesDone);
+
+    if (this.summaryEditingKey !== null) {
+      const edited = flatExercises.find(item => item.summaryKey === this.summaryEditingKey);
+      const edCountEl = document.getElementById(`summary-ed-count-${this.summaryEditingKey}`);
+      if (edited && edCountEl) {
+        const doneLen = (edited.sets || []).filter(st => st.completed).length;
+        edCountEl.textContent = `${doneLen} ${doneLen === 1 ? 'serie completata' : 'serie completate'}`;
+      }
+    }
+  },
+
   _renderSummary() {
     const overlay = document.getElementById('workout-overlay');
     const s = this.session;
     const flatExercises = this._flattenSessionExercises(s);
-
-    let completedSets = 0;
-    let totalVolume = 0;
-    let totalExercisesDone = 0;
-
-    flatExercises.forEach(ex => {
-      const done = (ex.sets || []).filter(st => st.completed);
-      if (done.length > 0) totalExercisesDone++;
-      done.forEach(st => {
-        completedSets++;
-        const p = parseFloat(st.peso) || 0;
-        const r = parseInt(st.reps, 10) || 0;
-        totalVolume += p * r;
-      });
-    });
-
-    totalVolume = Math.round(totalVolume);
+    const { completedSets, totalVolume, totalExercisesDone } = this._computeSummaryStats(flatExercises);
 
     const exSummaryHTML = flatExercises.map(ex => {
       const done = (ex.sets || []).filter(st => st.completed);
-      if (done.length === 0) return '';
+      const isEditing = this.summaryEditingKey === ex.summaryKey;
+      if (done.length === 0 && !isEditing) return '';
+
+      if (isEditing) {
+        const setsList = ex.sets || [];
+        return `
+          <div class="summary-inline-editor" data-summary-editor="${escapeHTML(ex.summaryKey)}">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+              <div style="min-width:0;">
+                <div style="font-size:15px; font-weight:800;">${escapeHTML(ex.nome)}</div>
+                <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">
+                  <span id="summary-ed-count-${escapeHTML(ex.summaryKey)}">${done.length} ${done.length === 1 ? 'serie completata' : 'serie completate'}</span> • ${escapeHTML(ex.tecnica)}
+                </div>
+              </div>
+              <button type="button" id="summary-ed-done" class="btn-primary btn-sm" style="flex:0 0 auto;">Fatto</button>
+            </div>
+
+            ${setsList.length > 0 ? `
+              <div class="sets-header sets-header-edit">
+                <span>Set</span>
+                <span>Kg</span>
+                <span>Reps</span>
+                <span>RPE</span>
+                <span>OK</span>
+                <span></span>
+              </div>
+              ${setsList.map((st, sIdx) => `
+                <div class="set-row set-row-edit ${st.completed ? 'completed' : ''}" id="summary-ed-row-${sIdx}">
+                  <div class="set-num">${sIdx + 1}</div>
+                  <input class="set-input" type="text" inputmode="decimal"
+                    placeholder="${escapeHTML(st.placeholderPeso || 'kg')}"
+                    value="${escapeHTML(st.peso)}"
+                    data-sum-set="${sIdx}" data-sum-field="peso"
+                    aria-label="Kg serie ${sIdx + 1}">
+                  <input class="set-input" type="text" inputmode="numeric"
+                    placeholder="${escapeHTML(st.placeholderReps || 'rep')}"
+                    value="${escapeHTML(st.reps)}"
+                    data-sum-set="${sIdx}" data-sum-field="reps"
+                    aria-label="Ripetizioni serie ${sIdx + 1}">
+                  <input class="set-input" type="text" inputmode="decimal"
+                    placeholder="RPE"
+                    value="${escapeHTML(st.rpe)}"
+                    data-sum-set="${sIdx}" data-sum-field="rpe"
+                    aria-label="RPE serie ${sIdx + 1}">
+                  <button type="button" class="set-check-btn" data-sum-toggle="${sIdx}" aria-label="Completa serie ${sIdx + 1}">✓</button>
+                  <button type="button" class="set-remove-btn" data-sum-del="${sIdx}" aria-label="Rimuovi serie ${sIdx + 1}">✕</button>
+                </div>
+              `).join('')}
+            ` : `
+              <div style="font-size:12px; color:var(--text-secondary); padding:4px 0;">
+                Nessuna serie presente. Aggiungine una qui sotto.
+              </div>
+            `}
+
+            <button type="button" id="summary-ed-add-set" class="btn-secondary btn-sm" style="width:100%;">
+              + Aggiungi serie
+            </button>
+
+            <div class="form-group" style="gap:4px;">
+              <label class="form-label" for="summary-ed-note" style="font-size:12px;">Note tecniche</label>
+              <input id="summary-ed-note" class="form-input" style="padding:9px 12px; font-size:13px;" type="text"
+                placeholder="Note tecniche esercizio..." value="${escapeHTML(ex.note)}">
+            </div>
+          </div>
+        `;
+      }
+
       const bestSet = done.reduce((best, cur) => {
         const scoreCur = DB.estimate1RM(cur.peso, cur.reps);
         const scoreBest = DB.estimate1RM(best.peso, best.reps);
@@ -1205,18 +1423,26 @@ const AllenamentoManager = {
       }, done[0]);
 
       return `
-        <div class="pr-row">
-          <div>
+        <div class="pr-row summary-ex-row" data-summary-row="${escapeHTML(ex.summaryKey)}">
+          <div style="min-width:0; flex:1;">
             <div style="font-size:14px; font-weight:700;">${escapeHTML(ex.nome)}</div>
             <div style="font-size:12px; color:var(--text-secondary);">
               ${done.length} serie • ${escapeHTML(ex.tecnica)}
             </div>
           </div>
-          <div style="text-align:right;">
-            <div style="font-size:14px; font-weight:800; color:var(--accent-bright);">
-              ${bestSet.peso || 0} kg × ${bestSet.reps || 0}
+          <div style="display:flex; align-items:center; gap:10px; flex-shrink:0;">
+            <div style="text-align:right;">
+              <div style="font-size:14px; font-weight:800; color:var(--accent-bright);">
+                ${bestSet.peso || 0} kg × ${bestSet.reps || 0}
+              </div>
+              <div style="font-size:11px; color:var(--text-secondary);">Miglior serie</div>
             </div>
-            <div style="font-size:11px; color:var(--text-secondary);">Miglior serie</div>
+            <button type="button" class="summary-edit-btn" data-summary-edit="${escapeHTML(ex.summaryKey)}" aria-label="Modifica ${escapeHTML(ex.nome)}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 20h9"/>
+                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+              </svg>
+            </button>
           </div>
         </div>
       `;
@@ -1249,7 +1475,7 @@ const AllenamentoManager = {
             <div class="summary-label">Durata totale</div>
           </div>
           <div class="summary-stat-card">
-            <div class="summary-value">${totalVolume.toLocaleString('it-IT')} kg</div>
+            <div id="summary-total-volume" class="summary-value">${totalVolume.toLocaleString('it-IT')} kg</div>
             <div class="summary-label">Volume sollevato</div>
           </div>
           <div class="summary-stat-card">
@@ -1261,18 +1487,20 @@ const AllenamentoManager = {
             <div class="summary-label">Stretching</div>
           </div>
           <div class="summary-stat-card">
-            <div class="summary-value">${completedSets}</div>
+            <div id="summary-completed-sets" class="summary-value">${completedSets}</div>
             <div class="summary-label">Serie completate</div>
           </div>
           <div class="summary-stat-card">
-            <div class="summary-value">${totalExercisesDone}</div>
+            <div id="summary-exercises-done" class="summary-value">${totalExercisesDone}</div>
             <div class="summary-label">Esercizi svolti</div>
           </div>
         </div>
 
         ${exSummaryHTML ? `
           <div class="card">
-            <div class="card-title" style="margin-bottom:8px;">Esercizi svolti (${totalExercisesDone})</div>
+            <div class="card-title" style="margin-bottom:8px;">
+              Esercizi svolti (<span id="summary-exercises-title-count">${totalExercisesDone}</span>)
+            </div>
             ${exSummaryHTML}
           </div>
         ` : ''}
@@ -1290,6 +1518,88 @@ const AllenamentoManager = {
       </div>
     `;
 
+    overlay.querySelectorAll('[data-summary-edit]').forEach(btn => {
+      btn.onclick = () => {
+        this.summaryEditingKey = btn.dataset.summaryEdit;
+        this._renderSummary();
+      };
+    });
+
+    if (this.summaryEditingKey !== null) {
+      const activeEx = flatExercises.find(item => item.summaryKey === this.summaryEditingKey);
+      if (activeEx && activeEx.sourceRef) {
+        const targetSets = activeEx.sourceRef.sets;
+
+        overlay.querySelectorAll('[data-sum-set]').forEach(inp => {
+          inp.addEventListener('input', (e) => {
+            const sIdx = parseInt(inp.dataset.sumSet, 10);
+            const field = inp.dataset.sumField;
+            if (targetSets[sIdx]) {
+              targetSets[sIdx][field] = e.target.value.replace(',', '.');
+              this._persistSession();
+              this._updateSummaryLiveMetrics();
+            }
+          });
+        });
+
+        overlay.querySelectorAll('[data-sum-toggle]').forEach(btn => {
+          btn.onclick = () => {
+            const sIdx = parseInt(btn.dataset.sumToggle, 10);
+            if (targetSets[sIdx]) {
+              targetSets[sIdx].completed = !targetSets[sIdx].completed;
+              const rowEl = document.getElementById(`summary-ed-row-${sIdx}`);
+              if (rowEl) rowEl.classList.toggle('completed', targetSets[sIdx].completed);
+              this._persistSession();
+              this._updateSummaryLiveMetrics();
+            }
+          };
+        });
+
+        overlay.querySelectorAll('[data-sum-del]').forEach(btn => {
+          btn.onclick = () => {
+            const sIdx = parseInt(btn.dataset.sumDel, 10);
+            targetSets.splice(sIdx, 1);
+            this._persistSession();
+            this._renderSummary();
+          };
+        });
+
+        const addBtn = document.getElementById('summary-ed-add-set');
+        if (addBtn) {
+          addBtn.onclick = () => {
+            const last = targetSets[targetSets.length - 1];
+            targetSets.push({
+              peso: last ? last.peso : '',
+              reps: last ? last.reps : '',
+              rpe: '',
+              completed: true,
+              placeholderPeso: last ? last.placeholderPeso : 'kg',
+              placeholderReps: last ? last.placeholderReps : 'rep'
+            });
+            this._persistSession();
+            this._renderSummary();
+          };
+        }
+
+        const noteEl = document.getElementById('summary-ed-note');
+        if (noteEl) {
+          noteEl.addEventListener('input', (e) => {
+            activeEx.sourceRef.note = e.target.value;
+            this._persistSession();
+          });
+        }
+
+        const doneBtn = document.getElementById('summary-ed-done');
+        if (doneBtn) {
+          doneBtn.onclick = () => {
+            this.summaryEditingKey = null;
+            this._persistSession();
+            this._renderSummary();
+          };
+        }
+      }
+    }
+
     document.getElementById('wk-feedback').addEventListener('input', (e) => {
       s.feedback = e.target.value;
       this._persistSession();
@@ -1302,15 +1612,16 @@ const AllenamentoManager = {
     };
 
     document.getElementById('wk-save-final').onclick = () => {
-      this._saveSessionToDB(totalVolume, completedSets);
+      this._saveSessionToDB();
     };
   },
 
   /* 8. SALVA DEFINITIVAMENTE L'ALLENAMENTO NELLO STORICO */
-  _saveSessionToDB(totalVolume, completedSets) {
+  _saveSessionToDB() {
     const s = this.session;
     const nowIso = new Date().toISOString();
     const flatExercises = this._flattenSessionExercises(s);
+    const { totalVolume, completedSets } = this._computeSummaryStats(flatExercises);
 
     const record = {
       id: DB.uid('wrk'),
@@ -1335,12 +1646,15 @@ const AllenamentoManager = {
         tecnica: ex.tecnica,
         recupero: ex.recupero,
         note: (ex.note || '').trim(),
-        sets: (ex.sets || []).map(st => ({
-          peso: parseFloat(st.peso) || 0,
-          reps: parseInt(st.reps, 10) || 0,
-          rpe: parseFloat(st.rpe) || null,
-          completed: Boolean(st.completed)
-        }))
+        sets: (ex.sets || []).map(st => {
+          const rpeParsed = parseFloat(String(st.rpe || '').replace(',', '.'));
+          return {
+            peso: parseFloat(String(st.peso).replace(',', '.')) || 0,
+            reps: parseInt(st.reps, 10) || 0,
+            rpe: (!isNaN(rpeParsed) && rpeParsed > 0) ? rpeParsed : null,
+            completed: Boolean(st.completed)
+          };
+        })
       }))
     };
 
@@ -1363,6 +1677,7 @@ const AllenamentoManager = {
 
   _clearAllTimers() {
     this._clearRestTimer();
+    this._stopRestAudio();
     if (this.warmupInterval) {
       clearInterval(this.warmupInterval);
       this.warmupInterval = null;
@@ -1380,6 +1695,7 @@ const AllenamentoManager = {
   _closeWorkoutOverlay() {
     this._clearAllTimers();
     this.session = null;
+    this.summaryEditingKey = null;
     this.warmupStartTime = null;
     this.warmupElapsedSec = 0;
     this.restEndTime = null;

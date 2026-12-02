@@ -1120,6 +1120,7 @@ const AtletaManager = {
     if (!w) return;
 
     const hasGarminMetrics = (w.avgHr > 0 || w.maxHr > 0 || w.calories > 0);
+    const isGarmin = w.source === 'garmin' || hasGarminMetrics;
 
     const exHTML = (w.esercizi || []).map(ex => {
       const done = (ex.sets || []).filter(s => s.completed);
@@ -1145,15 +1146,24 @@ const AtletaManager = {
 
     openModal(`
       <div class="modal-header">
-        <div>
+        <div style="min-width:0;">
           <div class="modal-title">${escapeHTML(w.dayNome)}</div>
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:12px; color:var(--text-secondary); margin-top:3px;">
             ${DB.renderCategoryBadge(w.categoria)}
-            ${hasGarminMetrics ? `<span class="garmin-badge">Garmin</span>` : ''}
+            ${isGarmin ? `<span class="garmin-badge">Garmin</span>` : ''}
             <span>${escapeHTML(w.schedaNome)} • ${formatDateIT(w.date)}</span>
           </div>
         </div>
-        <button class="icon-circle-btn" id="m-close">✕</button>
+        <div class="modal-header-actions">
+          <button type="button" class="btn-edit-pill" id="m-edit-workout" aria-label="Modifica allenamento">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 20h9"/>
+              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+            </svg>
+            <span>Modifica</span>
+          </button>
+          <button class="icon-circle-btn" id="m-close" aria-label="Chiudi">✕</button>
+        </div>
       </div>
       <div class="modal-body">
         <div class="summary-grid">
@@ -1214,6 +1224,7 @@ const AtletaManager = {
     `, { fullHeight: true });
 
     document.getElementById('m-close').onclick = closeModal;
+    document.getElementById('m-edit-workout').onclick = () => this._openWorkoutEditModal(w.id);
     document.getElementById('m-del-workout').onclick = () => {
       if (confirm('Vuoi eliminare questo allenamento dallo storico?')) {
         DB.state.workouts = DB.state.workouts.filter(item => item.id !== w.id);
@@ -1223,6 +1234,274 @@ const AtletaManager = {
         this.render();
         showToast('Allenamento eliminato');
       }
+    };
+  },
+
+  /* Modalità modifica di una seduta già salvata nello storico */
+  _openWorkoutEditModal(workoutId) {
+    const w = DB.state.workouts.find(item => item.id === workoutId);
+    if (!w) return;
+
+    const hasGarminMetrics = (w.avgHr > 0 || w.maxHr > 0 || w.calories > 0);
+    const isGarmin = w.source === 'garmin' || hasGarminMetrics;
+
+    const draft = {
+      durationMin: Math.round((w.durationSec || 0) / 60),
+      warmupMin: Math.round((w.warmupSec || 0) / 60),
+      stretchMin: Math.round((w.stretchSec || 0) / 60),
+      feedback: w.feedback || '',
+      esercizi: (w.esercizi || []).map(ex => ({
+        exerciseId: ex.exerciseId || '',
+        nome: ex.nome || 'Esercizio',
+        gruppo: ex.gruppo || 'Altro',
+        tecnica: ex.tecnica || 'Serie Classica',
+        recupero: ex.recupero || 90,
+        note: ex.note || '',
+        sets: (ex.sets || []).map(st => ({
+          peso: (st.peso !== undefined && st.peso !== null) ? String(st.peso) : '',
+          reps: (st.reps !== undefined && st.reps !== null) ? String(st.reps) : '',
+          rpe: (st.rpe !== undefined && st.rpe !== null) ? String(st.rpe) : '',
+          completed: Boolean(st.completed)
+        }))
+      }))
+    };
+
+    openModal(`
+      <div class="modal-header">
+        <div style="min-width:0;">
+          <div class="modal-title">Modifica: ${escapeHTML(w.dayNome)}</div>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:12px; color:var(--text-secondary); margin-top:3px;">
+            ${DB.renderCategoryBadge(w.categoria)}
+            ${isGarmin ? `<span class="garmin-badge">Garmin</span>` : ''}
+            <span>${escapeHTML(w.schedaNome)} • ${formatDateIT(w.date)}</span>
+          </div>
+        </div>
+        <button class="icon-circle-btn" id="m-close" aria-label="Chiudi">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="input-row-3">
+          <div class="form-group">
+            <label class="form-label" for="ew-dur">Durata (min)</label>
+            <input id="ew-dur" class="form-input" type="number" min="0" max="600" value="${escapeHTML(draft.durationMin)}">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="ew-warmup">Riscald. (min)</label>
+            <input id="ew-warmup" class="form-input" type="number" min="0" max="180" value="${escapeHTML(draft.warmupMin)}">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="ew-stretch">Stretch. (min)</label>
+            <input id="ew-stretch" class="form-input" type="number" min="0" max="180" value="${escapeHTML(draft.stretchMin)}">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="ew-feedback">Feedback sessione</label>
+          <textarea id="ew-feedback" class="form-textarea" style="min-height:72px;"
+            placeholder="Sensazioni, energia, carichi da aumentare...">${escapeHTML(draft.feedback)}</textarea>
+        </div>
+
+        <div id="ew-exercises-container" style="display:flex; flex-direction:column; gap:12px;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="ew-cancel" class="btn-secondary" style="flex:0.45;">Annulla</button>
+        <button type="button" id="ew-save" class="btn-primary">Salva modifiche</button>
+      </div>
+    `, { fullHeight: true });
+
+    const renderExerciseSets = (exIdx) => {
+      const wrap = document.getElementById(`ew-sets-wrap-${exIdx}`);
+      const ex = draft.esercizi[exIdx];
+      if (!wrap || !ex) return;
+
+      wrap.innerHTML = `
+        ${ex.sets.length > 0 ? `
+          <div class="sets-header sets-header-edit">
+            <span>Set</span>
+            <span>Kg</span>
+            <span>Reps</span>
+            <span>RPE</span>
+            <span>OK</span>
+            <span></span>
+          </div>
+          ${ex.sets.map((st, sIdx) => `
+            <div class="set-row set-row-edit ${st.completed ? 'completed' : ''}" id="ew-row-${exIdx}-${sIdx}">
+              <div class="set-num">${sIdx + 1}</div>
+              <input class="set-input" type="text" inputmode="decimal"
+                placeholder="kg"
+                value="${escapeHTML(st.peso)}"
+                data-ew-ex="${exIdx}" data-ew-set="${sIdx}" data-ew-field="peso"
+                aria-label="Kg serie ${sIdx + 1}">
+              <input class="set-input" type="text" inputmode="numeric"
+                placeholder="rep"
+                value="${escapeHTML(st.reps)}"
+                data-ew-ex="${exIdx}" data-ew-set="${sIdx}" data-ew-field="reps"
+                aria-label="Ripetizioni serie ${sIdx + 1}">
+              <input class="set-input" type="text" inputmode="decimal"
+                placeholder="RPE"
+                value="${escapeHTML(st.rpe)}"
+                data-ew-ex="${exIdx}" data-ew-set="${sIdx}" data-ew-field="rpe"
+                aria-label="RPE serie ${sIdx + 1}">
+              <button type="button" class="set-check-btn" data-ew-toggle-ex="${exIdx}" data-ew-toggle-set="${sIdx}" aria-label="Completa serie ${sIdx + 1}">✓</button>
+              <button type="button" class="set-remove-btn" data-ew-del-ex="${exIdx}" data-ew-del-set="${sIdx}" aria-label="Rimuovi serie ${sIdx + 1}">✕</button>
+            </div>
+          `).join('')}
+        ` : `
+          <div style="font-size:12px; color:var(--text-secondary); padding:6px 0;">
+            Nessuna serie presente per questo esercizio.
+          </div>
+        `}
+        <button type="button" class="btn-secondary btn-sm" style="width:100%; margin-top:4px;" data-ew-add-set="${exIdx}">
+          + Aggiungi serie
+        </button>
+      `;
+
+      wrap.querySelectorAll('[data-ew-field]').forEach(inp => {
+        inp.addEventListener('input', (e) => {
+          const eIdx = parseInt(inp.dataset.ewEx, 10);
+          const sIdx = parseInt(inp.dataset.ewSet, 10);
+          const field = inp.dataset.ewField;
+          draft.esercizi[eIdx].sets[sIdx][field] = e.target.value.replace(',', '.');
+        });
+      });
+
+      wrap.querySelectorAll('[data-ew-toggle-set]').forEach(btn => {
+        btn.onclick = () => {
+          const eIdx = parseInt(btn.dataset.ewToggleEx, 10);
+          const sIdx = parseInt(btn.dataset.ewToggleSet, 10);
+          const setObj = draft.esercizi[eIdx].sets[sIdx];
+          setObj.completed = !setObj.completed;
+          const rowEl = document.getElementById(`ew-row-${eIdx}-${sIdx}`);
+          if (rowEl) rowEl.classList.toggle('completed', setObj.completed);
+        };
+      });
+
+      wrap.querySelectorAll('[data-ew-del-set]').forEach(btn => {
+        btn.onclick = () => {
+          const eIdx = parseInt(btn.dataset.ewDelEx, 10);
+          const sIdx = parseInt(btn.dataset.ewDelSet, 10);
+          draft.esercizi[eIdx].sets.splice(sIdx, 1);
+          renderExerciseSets(eIdx);
+        };
+      });
+
+      const addBtn = wrap.querySelector(`[data-ew-add-set="${exIdx}"]`);
+      if (addBtn) {
+        addBtn.onclick = () => {
+          const last = ex.sets[ex.sets.length - 1];
+          ex.sets.push({
+            peso: last ? last.peso : '',
+            reps: last ? last.reps : '',
+            rpe: '',
+            completed: true
+          });
+          renderExerciseSets(exIdx);
+        };
+      }
+    };
+
+    const exContainer = document.getElementById('ew-exercises-container');
+    if (draft.esercizi.length === 0) {
+      exContainer.innerHTML = `
+        <div class="card" style="text-align:center; padding:18px;">
+          <p style="color:var(--text-secondary); font-size:14px;">Nessun esercizio registrato in questa seduta.</p>
+        </div>
+      `;
+    } else {
+      exContainer.innerHTML = draft.esercizi.map((ex, exIdx) => `
+        <div class="card" style="padding:14px; display:flex; flex-direction:column; gap:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+            <div>
+              <div style="font-size:15px; font-weight:800;">${exIdx + 1}. ${escapeHTML(ex.nome)}</div>
+              <div style="font-size:12px; color:var(--text-secondary);">${escapeHTML(ex.gruppo || 'Altro')}</div>
+            </div>
+            <span class="technique-badge">${escapeHTML(ex.tecnica || 'Serie Classica')}</span>
+          </div>
+
+          <div id="ew-sets-wrap-${exIdx}" style="display:flex; flex-direction:column; gap:6px;"></div>
+
+          <div class="form-group" style="gap:4px;">
+            <label class="form-label" style="font-size:12px;">Note tecniche</label>
+            <input class="form-input" style="padding:9px 12px; font-size:13px;" type="text"
+              placeholder="Note tecniche esercizio (facoltative)"
+              value="${escapeHTML(ex.note)}" data-ew-note="${exIdx}">
+          </div>
+        </div>
+      `).join('');
+
+      draft.esercizi.forEach((_, idx) => renderExerciseSets(idx));
+
+      exContainer.querySelectorAll('[data-ew-note]').forEach(inp => {
+        inp.addEventListener('input', (e) => {
+          const idx = parseInt(inp.dataset.ewNote, 10);
+          draft.esercizi[idx].note = e.target.value;
+        });
+      });
+    }
+
+    document.getElementById('m-close').onclick = closeModal;
+    document.getElementById('ew-cancel').onclick = () => this.openWorkoutDetailModal(w.id);
+
+    document.getElementById('ew-dur').oninput = (e) => {
+      draft.durationMin = e.target.value;
+    };
+    document.getElementById('ew-warmup').oninput = (e) => {
+      draft.warmupMin = e.target.value;
+    };
+    document.getElementById('ew-stretch').oninput = (e) => {
+      draft.stretchMin = e.target.value;
+    };
+    document.getElementById('ew-feedback').oninput = (e) => {
+      draft.feedback = e.target.value;
+    };
+
+    document.getElementById('ew-save').onclick = () => {
+      const durMin = Math.max(0, parseFloat(String(draft.durationMin).replace(',', '.')) || 0);
+      const warmMin = Math.max(0, parseFloat(String(draft.warmupMin).replace(',', '.')) || 0);
+      const strMin = Math.max(0, parseFloat(String(draft.stretchMin).replace(',', '.')) || 0);
+
+      let totalVolume = 0;
+      let totalSets = 0;
+
+      const updatedExercises = draft.esercizi.map(ex => {
+        const sets = ex.sets.map(st => {
+          const peso = parseFloat(String(st.peso).replace(',', '.')) || 0;
+          const reps = parseInt(st.reps, 10) || 0;
+          const rpeRaw = String(st.rpe || '').replace(',', '.').trim();
+          const rpeParsed = rpeRaw !== '' ? parseFloat(rpeRaw) : NaN;
+          const rpe = (!isNaN(rpeParsed) && rpeParsed > 0) ? rpeParsed : null;
+          const completed = Boolean(st.completed);
+
+          if (completed) {
+            totalSets += 1;
+            totalVolume += peso * reps;
+          }
+          return { peso, reps, rpe, completed };
+        });
+
+        return {
+          exerciseId: ex.exerciseId,
+          nome: ex.nome,
+          gruppo: ex.gruppo,
+          tecnica: ex.tecnica,
+          recupero: ex.recupero,
+          note: (ex.note || '').trim(),
+          sets
+        };
+      });
+
+      w.durationSec = Math.round(durMin * 60);
+      w.warmupSec = Math.round(warmMin * 60);
+      w.stretchSec = Math.round(strMin * 60);
+      w.feedback = (draft.feedback || '').trim();
+      w.totalVolume = Math.round(totalVolume);
+      w.totalSets = totalSets;
+      w.esercizi = updatedExercises;
+
+      DB.save();
+      if (typeof SchedeManager !== 'undefined') SchedeManager.renderHome();
+      this.render();
+      this.openWorkoutDetailModal(w.id);
+      showToast('Allenamento aggiornato!');
     };
   },
 

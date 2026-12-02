@@ -1520,3 +1520,153 @@ button {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
   white-space: nowrap;
 }
+
+/* =========================================================
+   MODIFICA STORICO, EDITOR RIEPILOGO, ANNULLA SERIE E STRETCHING
+   ========================================================= */
+
+.modal-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.btn-edit-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-card-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.btn-edit-pill svg {
+  width: 15px;
+  height: 15px;
+}
+
+.btn-edit-pill:active {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: var(--border-strong);
+  transform: scale(0.97);
+}
+
+.sets-header-edit,
+.set-row-edit {
+  grid-template-columns: 26px 1fr 1fr 54px 36px 32px;
+  gap: 6px;
+}
+
+.set-row-edit .set-check-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+}
+
+.set-remove-btn {
+  width: 32px;
+  height: 34px;
+  border-radius: 9px;
+  background: rgba(255, 69, 58, 0.1);
+  border: 1px solid rgba(255, 69, 58, 0.28);
+  color: var(--danger);
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.set-remove-btn:active {
+  background: rgba(255, 69, 58, 0.24);
+  transform: scale(0.94);
+}
+
+.summary-edit-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--bg-card-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+}
+
+.summary-edit-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.summary-edit-btn:active {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+  background: rgba(255, 255, 255, 0.1);
+  transform: scale(0.94);
+}
+
+.summary-inline-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.summary-inline-editor:last-child {
+  border-bottom: none;
+  padding-bottom: 2px;
+}
+
+.rest-actions-stack {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.btn-rest-cancel {
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 214, 10, 0.1);
+  border: 1px solid rgba(255, 214, 10, 0.34);
+  color: var(--warning);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.btn-rest-cancel:active {
+  background: rgba(255, 214, 10, 0.2);
+  transform: scale(0.98);
+}
+
+.btn-subtle-ghost {
+  padding: 9px 16px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 2px;
+  transition: color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+}
+
+.btn-subtle-ghost:active {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.1);
+  transform: scale(0.97);
+}
